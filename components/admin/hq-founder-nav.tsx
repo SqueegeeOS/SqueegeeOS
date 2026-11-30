@@ -18,6 +18,7 @@ function cn(...parts: Array<string | false | null | undefined>): string {
 
 const FOUNDER_NAV_ITEMS = [
   { label: "Today", href: ROUTES.hqToday },
+  { label: "Numbers", href: ROUTES.hqBusinessPulse },
   { label: "Dispatch", href: ROUTES.hqDispatch },
   { label: "Requests", href: ROUTES.hqPendingRequests, requests: true },
   { label: "Members", href: ROUTES.hqMembership },
@@ -33,7 +34,6 @@ const MORE_NAV_GROUPS = [
   ] },
   { label: "Business", links: [
     { label: "Pulse", href: ROUTES.hqActivation },
-    { label: "Numbers", href: ROUTES.hqBusinessPulse },
     { label: "Sales", href: ROUTES.hqSales },
     { label: "Enroll", href: ROUTES.hqEnrollment },
     { label: "Billing", href: ROUTES.hqBilling },
@@ -147,7 +147,7 @@ export function HqFounderNav({ newCount: initialNewCount }: { newCount?: number 
           </span>
         </Link>
 
-        <div aria-label="Daily work" className="order-last grid min-w-0 basis-full grid-cols-5 gap-0.5 border-t border-white/[0.08] pt-1 md:order-none md:flex md:flex-1 md:basis-auto md:border-0 md:pt-0">
+        <div aria-label="Daily work" className="order-last grid min-w-0 basis-full grid-cols-3 gap-0.5 min-[360px]:grid-cols-6 border-t border-white/[0.08] pt-1 md:order-none md:flex md:flex-1 md:basis-auto md:border-0 md:pt-0">
           {FOUNDER_NAV_ITEMS.map((item) => {
             const active = isActivePath(pathname,item.href);
             const isRequests = "requests" in item && item.requests;

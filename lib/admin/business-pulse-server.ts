@@ -1,4 +1,5 @@
 import "server-only";
+import { summarizeRecordedJobberWork, type HistoricalJobberWorkRow } from "./recorded-jobber-work";
 
 import {
   createServerSupabaseClient,
@@ -145,7 +146,7 @@ export async function loadBusinessPulseSnapshot(
     readPages(HISTORICAL_JOB_LIMIT, (from, to) => supabase
       .from("jobber_visit_projections")
       .select(
-        "external_job_id, scheduled_start, job_total_cents, visit_invoice_status",
+        "external_job_id, scheduled_start, job_total_cents, visit_invoice_status, is_complete, job_type",
       )
       .eq("connection_id", "squeegeeking")
       .neq("visit_status", "REMOVED")
@@ -255,7 +256,7 @@ export async function loadBusinessPulseSnapshot(
     processing_error: string | null;
   }>;
 
-  return buildBusinessPulseSnapshot({
+  const snapshot = buildBusinessPulseSnapshot({
     range,
     now,
     coverage,
@@ -283,4 +284,10 @@ export async function loadBusinessPulseSnapshot(
     ),
     warnings,
   });
+  return {
+    ...snapshot,
+    recordedJobberWork: complete(historicalJobsResult)
+      ? summarizeRecordedJobberWork(historicalJobsResult.data as HistoricalJobberWorkRow[])
+      : null,
+  };
 }

@@ -21,12 +21,23 @@ const duration = (seconds:number) => {
 };
 const timeLabel = {available:"",missing:"No closed time",review:"Short punch · review",open:"Open punch · review",overlap:"Overlapping time · review"};
 
-function Metric({label,value,note}: {label:string;value:string;note:string}) {
-  return <article className="min-w-0 rounded-2xl border border-foreground/10 bg-surface-elevated p-4 sm:p-5">
+function Metric({label,value,note,className=""}: {label:string;value:string;note:string;className?:string}) {
+  return <article className={`min-w-0 rounded-2xl border border-foreground/10 bg-surface-elevated p-4 sm:p-5 ${className}`}>
     <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">{label}</p>
     <p className="mt-2 break-words font-serif text-2xl tracking-tight text-foreground sm:text-4xl">{value}</p>
     <p className="mt-1 text-xs leading-relaxed text-muted">{note}</p>
   </article>;
+}
+
+function HourlyWithTipsMetric({report}: {report:WeeklyBrief}) {
+  const {rateCents, matchedJobs, matchedSeconds, includesOwnerEstimate}=report.hourlyWithTips;
+  const available=report.tipsAvailable && rateCents!==null;
+  const note=!report.tipsAvailable
+    ? "Owner-confirmed tips couldn’t load."
+    : !available
+      ? "No jobs match reliable time, modeled base and a confirmed tip (including $0)."
+      : `${matchedJobs} of ${report.fieldJobs} jobs · ${duration(matchedSeconds)}${includesOwnerEstimate?" · includes owner-estimated time":""}. 20% base + owner-confirmed tips. Not payroll.`;
+  return <Metric label="Tyler hourly incl. tips" value={available?`${money(rateCents)}/hr`:"—"} note={note} className="col-span-2 lg:col-span-1"/>;
 }
 
 function TipEditor({row,onSaved}: {row:BriefRow;onSaved:()=>void}) {
@@ -137,11 +148,12 @@ export function WeeklyFieldBriefPage() {
           <h2 className="font-serif text-2xl sm:text-3xl">{shortDay(report.week)} – {shortDay(report.weekEnd)}</h2>
           <p className="text-xs text-muted">Brief checked {stamped.format(new Date(report.checkedAt))}</p>
         </div>
-        <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-5">
           <Metric label="Jobs with field evidence" value={String(report.fieldJobs)} note={`${report.workingDays} recorded work day${report.workingDays===1?"":"s"}`}/>
           <Metric label="Recorded time" value={duration(report.recordedSeconds)} note="Closed punches and active corrections"/>
           <Metric label="Known job value" value={report.valuedJobs?money(report.valueCents):"—"} note={`${report.valuedJobs} of ${report.fieldJobs} jobs priced · not cash`}/>
           <Metric label="Value / hour" value={money(report.valuePerHourCents)} note={`${report.matchedJobs} matched job${report.matchedJobs===1?"":"s"} · ${duration(report.matchedSeconds)}${report.rows.some(r=>r.ownerEstimated&&r.valuePerHourCents!==null)?" · includes owner estimate":""}`}/>
+          <HourlyWithTipsMetric report={report}/>
         </div>
         <section className="mt-5 rounded-[1.5rem] border border-foreground/10 bg-surface-elevated p-4 sm:p-6" aria-label="Job economics">
           <h3 className="font-serif text-2xl">Job economics</h3>

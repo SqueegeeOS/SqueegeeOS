@@ -1,3 +1,4 @@
+import type { RecordedJobberWork } from "./recorded-jobber-work";
 import {
   formatBusinessCalendarDate,
   zonedDateTimeToUtc,
@@ -164,6 +165,7 @@ export const COMPLETE_PULSE_COVERAGE: BusinessPulseCoverage = {
 };
 
 export interface BusinessPulseSnapshot {
+  recordedJobberWork?: RecordedJobberWork | null;
   generatedAt: string;
   source: "supabase" | "unavailable";
   coverage: BusinessPulseCoverage;

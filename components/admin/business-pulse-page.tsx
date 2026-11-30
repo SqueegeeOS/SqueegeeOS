@@ -532,10 +532,10 @@ function PulseContent() {
           <div className="flex flex-col gap-7 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-3xl">
               <p className="text-[10px] uppercase tracking-[0.26em] text-accent/70">
-                Business Pulse
+                HomeAtlas HQ
               </p>
               <h1 className="mt-4 font-serif text-4xl font-light leading-[1.02] text-[#f5f2eb] sm:text-6xl">
-                The business at a glance.
+                Numbers
               </h1>
               <p className="mt-5 max-w-2xl text-sm leading-relaxed text-white/52 sm:text-base">
                 Jobber shows scheduled work and invoice status. HomeAtlas tracks memberships and recorded payments. Work marked paid is not the same as cash in the bank.

@@ -13,12 +13,13 @@ describe("HQ Overview company snapshot", () => {
     expect(commandCenter).toContain("Not company-wide collections");
   });
 
-  it("reads the shared Numbers source and labels money by source and coverage", () => {
+  it("leads with the recorded lifetime and leaves the detailed breakdown in Numbers", () => {
     expect(snapshot).toContain("/api/admin/business-pulse?period=current_month");
-    expect(snapshot).toContain('data?.coverage.jobberWork ? data.metrics.completedWorkValueCents : null');
-    expect(snapshot).toContain('data?.coverage.jobberPaid ? data.metrics.paidWorkValueCents : null');
-    expect(snapshot).toContain('data?.coverage.membershipArr ? data.metrics.activeArrCents : null');
-    expect(snapshot).toContain("not cash deposited");
+    expect(snapshot).toContain("data?.recordedJobberWork");
+    expect(snapshot).toContain("fully completed one-time jobs");
+    expect(snapshot).toContain("cash deposits");
     expect(snapshot).toContain("may be behind");
+    expect(snapshot).not.toContain("paidWorkValueCents");
+    expect(commandCenter.indexOf("<AdminCompanySnapshot")).toBeLessThan(commandCenter.indexOf("<OwnerAttentionQueue"));
   });
 });

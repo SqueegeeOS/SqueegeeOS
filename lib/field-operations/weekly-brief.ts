@@ -54,6 +54,13 @@ export interface BriefRow extends BriefWork {
   baseCents: number | null;
 }
 
+export interface BriefHourlyWithTips {
+  rateCents: number | null;
+  matchedJobs: number;
+  matchedSeconds: number;
+  includesOwnerEstimate: boolean;
+}
+
 export interface WeeklyBrief {
   week: string;
   weekEnd: string;
@@ -76,6 +83,7 @@ export interface WeeklyBrief {
   valuePerHourCents: number | null;
   baseCents: number | null;
   basePerHourCents: number | null;
+  hourlyWithTips: BriefHourlyWithTips;
   tipCents: number;
   pendingTechnicianTipCents: number;
 }
@@ -140,6 +148,17 @@ export function calculateWeeklyBrief(work: BriefWork[], spans: BriefSpan[], corr
   const matchedSeconds = matched.reduce((s,r) => s+r.seconds,0);
   const baseMatched = matched.filter(r=>r.baseCents!==null);
   const baseSeconds = baseMatched.reduce((s,r)=>s+r.seconds,0);
+  // Both compensation and hours must come from the same jobs. An unconfirmed
+  // tip is unknown, not zero; only an owner-confirmed zero counts as no tip.
+  const tipMatched = baseMatched.filter(r => r.tipCents !== null);
+  const tipMatchedSeconds = tipMatched.reduce((s,r) => s+r.seconds,0);
+  const tipMatchedPay = tipMatched.reduce((s,r) => s+(r.baseCents ?? 0)+(r.tipCents ?? 0),0);
+  const hourlyWithTips: BriefHourlyWithTips = {
+    rateCents: tipMatchedSeconds ? Math.round(tipMatchedPay * 3600 / tipMatchedSeconds) : null,
+    matchedJobs: tipMatched.length,
+    matchedSeconds: tipMatchedSeconds,
+    includesOwnerEstimate: tipMatched.some(r => r.ownerEstimated),
+  };
   return {
     rows,
     recordedSeconds: unionSeconds(intervals) + [...correctionSeconds.values()].reduce((a,b)=>a+b,0),
@@ -154,6 +173,7 @@ export function calculateWeeklyBrief(work: BriefWork[], spans: BriefSpan[], corr
     valuePerHourCents: matchedSeconds ? Math.round(matched.reduce((s,r)=>s+(r.valueCents ?? 0),0)*3600/matchedSeconds) : null,
     baseCents: rows.some(r => r.baseCents !== null) ? rows.reduce((s,r)=>s+(r.baseCents ?? 0),0) : null,
     basePerHourCents: baseSeconds ? Math.round(baseMatched.reduce((s,r)=>s+(r.baseCents??0),0)*3600/baseSeconds) : null,
+    hourlyWithTips,
     tipCents: rows.reduce((s,r)=>s+(r.tipCents ?? 0),0),
     // A reported amount is pending only if the owner has not confirmed any amount, including $0.
     pendingTechnicianTipCents: rows.reduce((s,r)=>s+(r.tipCents===null ? r.technicianTipCents ?? 0 : 0),0),
