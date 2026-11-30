@@ -1,4 +1,5 @@
-import type { RecordedJobberWork, RecordedPlanEraWork } from "./recorded-jobber-work";
+import type { ReviewedHousecallWork } from "./reviewed-housecall-work";
+import type { ComparableJobberGrowth, RecordedJobberWork, RecordedPlanEraWork } from "./recorded-jobber-work";
 import {
   formatBusinessCalendarDate,
   zonedDateTimeToUtc,
@@ -167,6 +168,8 @@ export const COMPLETE_PULSE_COVERAGE: BusinessPulseCoverage = {
 export interface BusinessPulseSnapshot {
   recordedJobberWork?: RecordedJobberWork | null;
   recordedPlanEras?: RecordedPlanEraWork | null;
+  reviewedHousecallWork?: ReviewedHousecallWork | null;
+  comparableJobberGrowth?: ComparableJobberGrowth | null;
   generatedAt: string;
   source: "supabase" | "unavailable";
   coverage: BusinessPulseCoverage;

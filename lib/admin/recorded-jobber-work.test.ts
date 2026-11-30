@@ -41,4 +41,18 @@ describe("recorded lifetime Jobber work",()=>{
     expect(result.planEras?.before.markedPaidCents).toBeNull();
     expect(result.planEras?.after.markedPaidCents).toBe(0);
   });
+  it("compares the same season, excludes today's work, and does not backfill absent history", () => {
+    const rows = [
+      job("coverage", { scheduled_start: "2024-06-25T18:00:00Z" }),
+      job("prior", { scheduled_start: "2025-11-30T07:59:59Z" }),
+      job("current", { scheduled_start: "2026-11-30T07:59:59Z", job_total_cents: 35_000 }),
+      job("too-recent", { scheduled_start: "2026-11-30T08:00:00Z" }),
+    ];
+    const now = new Date("2026-11-30T09:00:00Z");
+    expect(summarizeRecordedJobberHistory(rows, now).comparison).toEqual({
+      prior: { start: "2025-07-09", through: "2025-11-29", amountCents: 20_000, jobCount: 1 },
+      current: { start: "2026-07-09", through: "2026-11-29", amountCents: 35_000, jobCount: 1 },
+    });
+    expect(summarizeRecordedJobberHistory(rows.slice(1), now).comparison).toBeNull();
+  });
 });

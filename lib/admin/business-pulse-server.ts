@@ -1,4 +1,5 @@
 import "server-only";
+import { summarizeReviewedHousecallWork } from "./reviewed-housecall-work";
 import { summarizeRecordedJobberHistory, type HistoricalJobberWorkRow } from "./recorded-jobber-work";
 
 import {
@@ -284,12 +285,15 @@ export async function loadBusinessPulseSnapshot(
     ),
     warnings,
   });
-  const history = complete(historicalJobsResult)
-    ? summarizeRecordedJobberHistory(historicalJobsResult.data as HistoricalJobberWorkRow[])
+  const historicalRows = complete(historicalJobsResult)
+    ? historicalJobsResult.data as HistoricalJobberWorkRow[]
     : null;
+  const history = historicalRows ? summarizeRecordedJobberHistory(historicalRows, now) : null;
   return {
     ...snapshot,
     recordedJobberWork: history?.lifetime ?? null,
     recordedPlanEras: history?.planEras ?? null,
+    comparableJobberGrowth: history?.comparison ?? null,
+    reviewedHousecallWork: historicalRows ? summarizeReviewedHousecallWork(process.env.HQ_REVIEWED_HOUSECALL_HISTORY, historicalRows) : null,
   };
 }
