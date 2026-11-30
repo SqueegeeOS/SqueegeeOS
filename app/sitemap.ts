@@ -14,9 +14,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       url: `${PUBLIC_SITE_URL}/services`,
       changeFrequency: "monthly",
       priority: 0.9,
-      images: PUBLIC_SERVICES.map(
-        (service) => `${PUBLIC_SITE_URL}${service.image}`,
-      ),
+      images: [...new Set(PUBLIC_SERVICES.map((service) => `${PUBLIC_SITE_URL}${service.image}`))],
     },
     ...PUBLIC_SERVICES.map((service) => ({
       url: `${PUBLIC_SITE_URL}/services/${service.slug}`,

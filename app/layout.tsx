@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
-import { Cormorant_Garamond, Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
 import { SiteNavigation } from "@/components/navigation/site-navigation";
 import { AppPricingSettingsProvider } from "@/components/pricing/app-pricing-settings-provider";
 import { CUSTOMER_BRAND } from "@/lib/brand/customer";
 import { PUBLIC_SITE_URL } from "@/lib/brand/urls";
 import { pwaConfig } from "@/lib/pwa/config";
 import "./globals.css";
+import "./cormorant-garamond.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -16,12 +17,6 @@ const geistSans = Geist({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
-});
-
-const cormorant = Cormorant_Garamond({
-  variable: "--font-cormorant",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600"],
 });
 
 export const metadata: Metadata = {
@@ -100,8 +95,11 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} ${cormorant.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        <link rel="preload" href="/fonts/cormorant-garamond/latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+      </head>
       <body className="min-h-full overflow-x-hidden">
         <a
           href="#main-content"

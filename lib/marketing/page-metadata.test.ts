@@ -17,7 +17,7 @@ describe("public search and social metadata", () => {
       title: service.pageTitle,
       description: service.metaDescription,
       path,
-      image: { url: service.image, width: 1376, height: 768, alt: service.imageAlt },
+      image: { url: service.image, width: 896, height: 1200, alt: service.imageAlt },
     });
     const title = `${service.pageTitle} | SqueegeeKing`;
     expect(result.title).toEqual({ absolute: title });

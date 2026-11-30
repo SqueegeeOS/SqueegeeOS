@@ -158,7 +158,7 @@ export async function loadBusinessPulseSnapshot(
     readPages(ROW_LIMIT, (from, to) => supabase
       .from("memberships")
       .select(
-        "id, property_id, agreement_id, status, annual_rate, visit_price, visits_per_year, payment_setup_completed_at, stripe_payment_method_id, stripe_customer_id, payment_rail, manual_payment_approved_at, manual_payment_approved_by",
+        "id, property_id, agreement_id, status, annual_rate, visit_price, visits_per_year, payment_setup_completed_at, stripe_payment_method_id, stripe_customer_id, payment_rail, manual_payment_approved_at, manual_payment_approved_by, recurring_services:membership_recurring_services(status, annual_value_cents)",
       )
       .order("id")
       .range(from, to)),

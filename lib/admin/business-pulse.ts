@@ -1,3 +1,4 @@
+import { computeMembershipYearlyValue, type RecurringMembershipValueRow } from "./compute-membership-yearly-value";
 import type { ReviewedHousecallWork } from "./reviewed-housecall-work";
 import type { ComparableJobberGrowth, RecordedJobberWork, RecordedPlanEraWork } from "./recorded-jobber-work";
 import {
@@ -81,6 +82,7 @@ export interface BusinessPulseYearOverYearComparison {
 }
 
 export interface BusinessPulseMembershipRow {
+  recurring_services?: RecurringMembershipValueRow[] | null;
   id: string;
   property_id: string;
   agreement_id: string | null;
@@ -290,13 +292,8 @@ export function resolveBusinessPulseRange(
 }
 
 function yearlyValueCents(row: BusinessPulseMembershipRow): number {
-  const annual = Number(row.annual_rate ?? 0);
-  if (Number.isFinite(annual) && annual > 0) return Math.round(annual * 100);
-  const visit = Number(row.visit_price ?? 0);
-  const visits = Number(row.visits_per_year ?? 0);
-  return Number.isFinite(visit) && Number.isFinite(visits) && visit > 0 && visits > 0
-    ? Math.round(visit * visits * 100)
-    : 0;
+  const annual = computeMembershipYearlyValue(row);
+  return annual !== null && Number.isFinite(annual) && annual > 0 ? Math.round(annual * 100) : 0;
 }
 
 function isCancelled(status: string): boolean {
@@ -876,7 +873,7 @@ export function buildBusinessPulseSnapshot(input: {
       {
         label: "ARR added",
         definition:
-          "Annualized value credited to the Pacific month its canonical contract was signed only while that membership has a verified card-on-file or owner-approved cash/check arrangement and is not cancelled.",
+          "Current annualized value (base plan plus active recurring additions) credited to the Pacific month its canonical contract was signed only while that membership has a verified card-on-file or owner-approved cash/check arrangement and is not cancelled.",
       },
     ],
   };

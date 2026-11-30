@@ -31,8 +31,8 @@ export async function generateMetadata({
     path: `/services/${service.slug}`,
     image: {
       url: service.image,
-      width: 1376,
-      height: 768,
+      width: 896,
+      height: 1200,
       alt: service.imageAlt,
     },
   });

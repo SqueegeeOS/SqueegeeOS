@@ -12,12 +12,12 @@ import { PUBLIC_SERVICES } from "@/lib/marketing/public-services";
 export const metadata: Metadata = buildPublicPageMetadata({
   title: "Exterior Cleaning Services in Chico, CA",
   description:
-    "Explore SqueegeeKing window cleaning, gutter cleaning, pressure washing, solar panel cleaning, and recurring exterior home care for Chico, California homeowners.",
+    "Explore window washing, gutter and solar cleaning, pressure washing, roof moss removal, and window screen repair for your Chico home. Request one visit or a plan.",
   path: "/services",
   image: {
     url: "/day/hour-window.jpg",
-    width: 1376,
-    height: 768,
+    width: 896,
+    height: 1200,
     alt: "Window cleaning and exterior home care",
   },
 });
@@ -45,9 +45,9 @@ export default function ServicesPage() {
             </h1>
             <div className="pb-2">
               <p className="max-w-xl text-lg leading-relaxed text-muted">
-                Window cleaning, gutter cleaning, pressure washing, solar panel
-                cleaning, and recurring maintenance for Chico homeowners.
-                Choose the services your property needs in one clear quote.
+                Choose the work your home needs, from washing the glass and replacing
+                torn screen mesh to clearing the gutters below a mossy roof.
+                See what each service covers before requesting a quote.
               </p>
               <div className="mt-7 flex flex-col gap-3 sm:flex-row">
                 <Link

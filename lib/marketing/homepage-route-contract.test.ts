@@ -46,6 +46,8 @@ describe("public homepage route contract", () => {
       "pressure-washing",
       "solar-panel-cleaning",
       "gutter-cleaning",
+      "roof-moss-removal",
+      "window-screen-repair",
       "home-care-memberships",
     ];
 

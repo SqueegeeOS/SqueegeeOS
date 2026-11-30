@@ -19,6 +19,9 @@ export function MembershipProductionRevenueSection({
 }: {
   overview: MembershipProductionRevenueOverview;
 }) {
+  if (overview.source === "unavailable") {
+    return <p role="status" className="rounded-2xl border border-border/60 px-5 py-4 text-sm text-muted">Membership figures couldn’t load. No totals are shown. Refresh to try again.</p>;
+  }
   const metrics = [
     {
       label: "Members signed today",
@@ -32,27 +35,21 @@ export function MembershipProductionRevenueSection({
       accent: true,
     },
     {
-      label: "Expected yearly membership revenue",
+      label: "Signed annual plan value",
       value: formatCurrency(overview.expectedYearlyMembershipRevenue),
-      hint: "All on-book members",
+      hint: "All on-book plans · not cash collected",
       accent: true,
     },
     {
       label: "Add-on revenue collected",
-      value: formatCurrency(overview.addonRevenueCollected),
-      hint: "Completed/paid add-ons",
-    },
-    {
-      label: "Total customer revenue",
-      value: formatCurrency(overview.totalCustomerRevenue),
-      hint: "Expected yearly + collected add-ons",
-      accent: true,
+      value: overview.addonRevenueCollected === null ? "—" : formatCurrency(overview.addonRevenueCollected),
+      hint: overview.addonRevenueCollected === null ? "Payment records unavailable" : "Confirmed paid checkout add-ons · all time",
     },
   ];
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {metrics.map((item) => (
           <div
             key={item.label}
@@ -88,11 +85,7 @@ export function MembershipProductionRevenueSection({
         </p>
       </div>
 
-      {overview.source === "unavailable" ? (
-        <p className="text-sm text-muted">
-          Membership revenue will appear when Supabase is connected.
-        </p>
-      ) : overview.recentSignings.length === 0 ? (
+      {overview.recentSignings.length === 0 ? (
         <p className="text-sm text-muted">
           No signed memberships on file yet.
         </p>

@@ -3,14 +3,13 @@ import {
   createServerSupabaseClient,
   isSupabaseConfigured,
 } from "@/lib/persistence/supabase/client";
-import { MEMBER_ADDON_REVENUE_STATUSES } from "@/lib/persistence/types/member-addon";
 import {
   hasPaymentMethodOnFile,
   isMembershipActive,
   isMembershipCancelled,
 } from "@/lib/membership/membership-status";
 import { computeMembershipYearlyValue } from "./compute-membership-yearly-value";
-import { getBusinessCalendarDayUtcBounds } from "./company-business-timezone";
+import { formatBusinessCalendarDate, getBusinessCalendarDayUtcBounds } from "./company-business-timezone";
 import type { MembershipProductionRevenueOverview } from "./membership-production-revenue-types";
 import type { MembershipProductionSigning } from "./membership-production-revenue-types";
 
@@ -21,8 +20,7 @@ const EMPTY_OVERVIEW: MembershipProductionRevenueOverview = {
   membersOnBook: 0,
   activeMembershipValue: 0,
   expectedYearlyMembershipRevenue: 0,
-  addonRevenueCollected: 0,
-  totalCustomerRevenue: 0,
+  addonRevenueCollected: null,
   recentSignings: [],
   source: "unavailable",
 };
@@ -40,6 +38,9 @@ interface MembershipRow {
   status: string;
   payment_setup_completed_at: string | null;
   stripe_payment_method_id: string | null;
+  payment_rail: "stripe_card" | "manual_cash_check";
+  manual_payment_approved_at: string | null;
+  manual_payment_approved_by: string | null;
 }
 
 interface AgreementRow {
@@ -48,16 +49,8 @@ interface AgreementRow {
   homeowner_name: string;
 }
 
-function startOfUtcMonth(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
-}
-
 function isOnBook(row: MembershipRow): boolean {
-  return !isMembershipCancelled(row) && Boolean(row.agreement_id);
-}
-
-function isMissingTableError(message: string, table: string): boolean {
-  return message.includes("does not exist") && message.includes(table);
+  return row.status.toLowerCase() !== "archived" && !isMembershipCancelled(row) && Boolean(row.agreement_id);
 }
 
 export async function loadMembershipProductionRevenueOverview(): Promise<MembershipProductionRevenueOverview> {
@@ -67,16 +60,19 @@ export async function loadMembershipProductionRevenueOverview(): Promise<Members
 
   try {
     const supabase = createServerSupabaseClient();
-    const { data: membershipData, error: membershipError } = await supabase
+    const { data: membershipData, error: membershipError, count: membershipCount } = await supabase
       .from("memberships")
       .select(
-        "id, homeowner_id, property_id, agreement_id, sales_tier, visit_price, annual_rate, visits_per_year, status, payment_setup_completed_at, stripe_payment_method_id, recurring_services:membership_recurring_services(status, annual_value_cents)",
+        "id, homeowner_id, property_id, agreement_id, sales_tier, visit_price, annual_rate, visits_per_year, status, payment_setup_completed_at, stripe_payment_method_id, payment_rail, manual_payment_approved_at, manual_payment_approved_by, recurring_services:membership_recurring_services(status, annual_value_cents)",
+        { count: "exact" },
       )
       .order("created_at", { ascending: true });
 
     if (membershipError) {
       throw membershipError;
     }
+
+    if (membershipCount !== null && membershipCount !== membershipData?.length) return EMPTY_OVERVIEW;
 
     const memberships = (membershipData ?? []) as MembershipRow[];
     const onBook = memberships.filter(isOnBook);
@@ -93,13 +89,14 @@ export async function loadMembershipProductionRevenueOverview(): Promise<Members
         agreementIds.length
           ? supabase
               .from("signed_agreements")
-              .select("id, signed_at, homeowner_name")
+              .select("id, signed_at, homeowner_name", { count: "exact" })
               .in("id", agreementIds)
-          : Promise.resolve({ data: [] as AgreementRow[], error: null }),
+          : Promise.resolve({ data: [] as AgreementRow[], error: null, count: 0 }),
         supabase
           .from("member_addon_transactions")
-          .select("amount_charged_cents")
-          .in("status", MEMBER_ADDON_REVENUE_STATUSES),
+          .select("amount_charged_cents", { count: "exact" })
+          .eq("payment_status", "paid")
+          .not("customer_approved_at", "is", null),
         supabase.from("homeowners").select("id, full_name"),
         supabase.from("properties").select("id, address, city"),
       ]);
@@ -107,9 +104,7 @@ export async function loadMembershipProductionRevenueOverview(): Promise<Members
     if (agreementsRes.error) {
       throw agreementsRes.error;
     }
-    if (addonRes.error && !isMissingTableError(addonRes.error.message, "member_addon_transactions")) {
-      throw addonRes.error;
-    }
+    if (agreementsRes.count !== null && agreementsRes.count !== agreementsRes.data?.length) return EMPTY_OVERVIEW;
 
     const agreementById = new Map(
       ((agreementsRes.data ?? []) as AgreementRow[]).map((row) => [row.id, row]),
@@ -128,9 +123,9 @@ export async function loadMembershipProductionRevenueOverview(): Promise<Members
     );
 
     const now = new Date();
-    const { startUtc: businessDayStart, endUtc: businessDayEnd } =
+    const { startUtc: businessDayStart } =
       getBusinessCalendarDayUtcBounds(now);
-    const monthStart = startOfUtcMonth(now).toISOString();
+    const month = formatBusinessCalendarDate(now).slice(0, 7);
 
     let membersSignedToday = 0;
     let membersSignedThisMonth = 0;
@@ -156,15 +151,10 @@ export async function loadMembershipProductionRevenueOverview(): Promise<Members
 
         if (signedAt) {
           const signedInstant = new Date(signedAt);
-          if (
-            signedInstant >= businessDayStart &&
-            signedInstant < businessDayEnd
-          ) {
-            membersSignedToday += 1;
+          if (Number.isFinite(signedInstant.getTime()) && signedInstant <= now) {
+            if (signedInstant >= businessDayStart) membersSignedToday += 1;
+            if (formatBusinessCalendarDate(signedInstant).slice(0, 7) === month) membersSignedThisMonth += 1;
           }
-        }
-        if (signedAt && signedAt >= monthStart) {
-          membersSignedThisMonth += 1;
         }
         if (cardOnFile) {
           cardOnFileCount += 1;
@@ -193,7 +183,7 @@ export async function loadMembershipProductionRevenueOverview(): Promise<Members
       .sort((a, b) => b.signedAt.localeCompare(a.signedAt))
       .slice(0, 20);
 
-    const addonRevenueCollected = (addonRes.data ?? []).reduce(
+    const addonRevenueCollected = addonRes.error || (addonRes.count !== null && addonRes.count !== addonRes.data?.length) ? null : (addonRes.data ?? []).reduce(
       (sum, row) => sum + Number(row.amount_charged_cents ?? 0) / 100,
       0,
     );
@@ -206,8 +196,6 @@ export async function loadMembershipProductionRevenueOverview(): Promise<Members
       activeMembershipValue,
       expectedYearlyMembershipRevenue,
       addonRevenueCollected,
-      totalCustomerRevenue:
-        expectedYearlyMembershipRevenue + addonRevenueCollected,
       recentSignings,
       source: "supabase",
     };

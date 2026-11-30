@@ -114,6 +114,8 @@ const LEAD_INTAKE_SERVICE_INTERESTS: Readonly<
   "Gutter Cleaning": ["gutter_cleaning"],
   "Pressure Washing": ["pressure_washing"],
   "Solar Panel Cleaning": ["solar_panels"],
+  "Window Screen Rescreening": ["screens"],
+  "Roof Moss Removal & Treatment": ["other"],
   "Exterior Home Care": ["home_care_membership"],
   "Full Home Care Membership": ["home_care_membership"],
 };

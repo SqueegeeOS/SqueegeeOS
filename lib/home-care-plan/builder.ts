@@ -48,6 +48,16 @@ const serviceFindingTemplates: Record<
     description:
       "Panel surfaces show pollen and dust film. Cleaning restores efficiency and protects long-term panel performance.",
   },
+  "Roof Moss Removal & Treatment": {
+    title: "Roof Moss Assessment",
+    severity: "Review",
+    description: "Confirm the affected roof sections, material, and access before quoting removal or treatment.",
+  },
+  "Window Screen Rescreening": {
+    title: "Window Screen Assessment",
+    severity: "Review",
+    description: "Check mesh, frames, and corners on the requested screens before confirming the rescreening scope.",
+  },
   "Exterior Home Care": {
     title: "Exterior Stewardship",
     severity: "Seasonal",

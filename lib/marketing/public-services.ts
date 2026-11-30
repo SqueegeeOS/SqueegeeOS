@@ -27,21 +27,21 @@ export const PUBLIC_SERVICES: PublicService[] = [
     slug: "window-cleaning",
     name: "Window Cleaning",
     navLabel: "Window cleaning",
-    pageTitle: "Window Cleaning in Chico, CA",
+    pageTitle: "Interior & Exterior Window Washing in Chico, CA",
     headline: "Window cleaning in Chico, done the right way.",
     description:
       "Interior and exterior window cleaning for Chico homes, with screen, track, and sill cleaning available in your quote. Choose a one-time cleaning or recurring visits every three or six months. We confirm the windows, access, and included details before you approve the work.",
     metaDescription:
-      "Professional window cleaning in Chico, CA from SqueegeeKing. Request a personalized plan for one-time, bi-annual, or quarterly home care.",
+      "Get a Chico window washing quote for outside glass or inside and out. Choose whether to include screens, tracks and sills. One-time visits are welcome.",
     image: "/day/hour-window.jpg",
-    imageAlt: "A SqueegeeKing window cleaning visit at a Chico-area home",
+    imageAlt: "A squeegee clearing water from a windowpane",
     serviceType: "Residential window cleaning",
     rhythm: "One-time, every 6 months, or every 3 months",
     promise:
       "Clear expectations before the visit, careful work at the home, and a record your family can return to afterward.",
     inclusions: [
       {
-        title: "A plan for your glass",
+        title: "Exterior window washing",
         description:
           "Exterior window cleaning removes dirt and buildup from the glass. Tell us about second-story windows, difficult access, and any glass you are especially concerned about so we can plan the visit and confirm what is included.",
       },
@@ -86,9 +86,9 @@ export const PUBLIC_SERVICES: PublicService[] = [
     pageTitle: "Pressure Washing in Chico, CA",
     headline: "Pressure washing in Chico, planned for each surface.",
     description:
-      "Pressure washing for Chico homes, walkways, patios, and other quoted exterior areas. We begin with the property, choose an appropriate approach, and make the scope clear before work starts.",
+      "A concrete driveway and painted siding need different kinds of cleaning. For a Chico pressure washing quote, tell us which surfaces you want washed and what is on them: dirt, algae, oil spots, or something else. We will confirm the method and what is likely to come off.",
     metaDescription:
-      "Pressure washing in Chico, CA for home exteriors, walkways, patios, and quoted surfaces. Request a personalized SqueegeeKing Home Care Plan.",
+      "Pressure washing for Chico driveways, walkways and patios, plus soft washing for suitable siding. Request a quote by surface, size and condition.",
     image: "/day/hour-pressure.jpg",
     imageAlt: "Professional pressure washing on an exterior surface",
     serviceType: "Residential pressure washing",
@@ -97,14 +97,14 @@ export const PUBLIC_SERVICES: PublicService[] = [
       "The goal is a cleaner exterior without treating every material as if it needs the same amount of pressure.",
     inclusions: [
       {
-        title: "Property-specific scope",
+        title: "Concrete driveways, walkways and patios",
         description:
-          "Your plan identifies the areas being cleaned so the work and price stay understandable from the beginning.",
+          "A driveway quote need not cover the front path, steps, or back patio. List the sections you want done and flag old stains, cracks, or a sealer so we can discuss the finish before washing.",
       },
       {
-        title: "Surface-aware care",
+        title: "Soft washing for siding",
         description:
-          "Walkways, patios, siding, and other exterior materials are considered individually before the cleaning approach is chosen.",
+          "A lower-pressure soft wash may suit siding that cannot take the same pressure as concrete. Tell us about peeling paint, loose trim, or delicate landscaping before we quote the exterior.",
       },
       {
         title: "Easy service bundling",
@@ -197,7 +197,7 @@ export const PUBLIC_SERVICES: PublicService[] = [
     navLabel: "Gutter cleaning",
     pageTitle: "Gutter Cleaning in Chico, CA",
     headline: "Gutter cleaning in Chico, CA.",
-    description: "Gutter cleaning for Chico homes with leaves, roof debris, and blocked gutter runs. Request a quote for debris removal and a review of accessible downspout flow. We confirm the roofline, access, and included work before scheduling your visit.",
+    description: "Gutter cleaning for Chico homes with leaves, roof debris, and blocked gutter runs. Ask for a gutter cleanout and downspout flushing; we confirm which outlets we can reach and where the debris should go. Photos taken from the ground help us see corners, guards, and separate rooflines.",
     metaDescription: "Gutter cleaning in Chico, CA from SqueegeeKing. Request a quote for gutter debris removal and accessible downspout checks, alone or with window cleaning.",
     image: "/day/hour-dusk.jpg",
     imageAlt: "A residential home exterior in evening light",
@@ -206,7 +206,7 @@ export const PUBLIC_SERVICES: PublicService[] = [
     promise: "A clear scope for the gutter runs we can safely reach, with any visible access concerns or additional work discussed before you approve the service.",
     inclusions: [
       { title: "Leaves and gutter debris", description: "We quote removal of leaves and debris from the agreed gutter runs. Let us know about overflowing sections, nearby trees, or areas that have not been cleaned recently so we can account for the buildup." },
-      { title: "Downspouts and drainage concerns", description: "Accessible downspout flow can be checked as part of the quoted work. Tell us where water is backing up. A blockage inside a concealed pipe or underground drain may require separate work; the quote makes the scope clear." },
+      { title: "Downspouts and drainage concerns", description: "Ask to have accessible downspouts flushed during the cleanout. Tell us which corners overflow and where the water comes out at ground level. A blockage inside a concealed pipe or underground drain may require separate work; the quote makes the scope clear." },
       { title: "One- and two-story access", description: "Share the number of stories, roofline photos, and any gutter guards before the visit. Height, roof pitch, landscaping, and guard design affect access and the cleaning approach. We confirm which sections can be safely serviced." },
     ],
     pricing: {
@@ -219,6 +219,64 @@ export const PUBLIC_SERVICES: PublicService[] = [
       { question: "Can you clean second-story gutters or gutters with guards?", answer: "We assess second-story work and existing gutter guards before confirming the quote. Send roofline photos and tell us about the guards, roof height, and access restrictions so we can identify the sections we can safely clean." },
       { question: "Can I book gutters and windows together?", answer: "Yes. Request both services in the same quote. We confirm the gutter cleaning scope, window options, and scheduling before you approve the visit. One-time service is available without a membership." },
       { question: "Does gutter cleaning include repairs or gutter washing?", answer: "Debris removal, exterior washing, repairs, and guard installation involve different work. Your quote states what is included. Mention leaks, sagging sections, stains, or damaged guards when requesting service so we can discuss the appropriate next step." },
+    ],
+  },
+  {
+    slug: "roof-moss-removal",
+    name: "Roof Moss Removal & Treatment",
+    navLabel: "Roof moss removal",
+    pageTitle: "Roof Moss Removal & Treatment in Chico, CA",
+    headline: "Moss on your Chico roof?",
+    description: "If moss is collecting on the shaded side of your roof, send us a photo taken from the ground. We quote removal and treatment according to the roof material, where the growth is, and which sections we can safely reach.",
+    metaDescription: "Request roof moss removal or treatment in Chico, CA. Learn what to photograph from the ground, how access affects your quote, and when you need a roofer.",
+    image: "/day/hour-dusk.jpg",
+    imageAlt: "A home's eaves and roofline at dusk",
+    serviceType: "Roof moss removal and treatment",
+    rhythm: "One-time assessment; follow-up care if needed",
+    promise: "Your quote identifies the roof sections, whether removal or treatment is included, and what will happen to loose debris.",
+    inclusions: [
+      { title: "Show us the affected slope", description: "Point out whether you see a few patches along an edge or a larger band under tree cover. Include one wider photo so we can see the height and approach; there is no need to climb onto the roof." },
+      { title: "Separate removal from treatment", description: "Lifting existing growth and treating a moss-prone area are different jobs. Ask which makes sense for your roof and what change to expect after the visit. Treatment alone does not mean the roof will look clear the same day." },
+      { title: "Plan for the gutters below", description: "If moss or leaves have already collected in a valley or gutter, mention that in the request. Gutter cleanout and downspout flushing are separate from treating a roof slope and can be quoted together." },
+    ],
+    pricing: {
+      heading: "What goes into a roof moss quote?",
+      description: "Two homes with the same floor area can need very different work: a small shaded patch on one reachable slope is not the same as growth across several high, divided sections.",
+      factors: ["Roof material and condition", "Affected slopes and extent of growth", "Height, pitch and safe access", "Removal, treatment and debris handling requested"],
+    },
+    questions: [
+      { question: "Is this the same as pressure washing my driveway?", answer: "No. We assess the roof covering and its condition rather than assuming a method suited to concrete belongs on a roof. If the covering is damaged, a roofer is the right first call." },
+      { question: "What if I see a leak or loose roofing?", answer: "Have a roofing professional assess leaks, broken tiles, or loose shingles before arranging cleaning. A moss treatment is not a roof repair." },
+      { question: "Do I need to sign up for ongoing treatment?", answer: "No. Ask for a one-time visit. If growth recurs in the same spot, we can discuss follow-up care based on what the roof actually needs." },
+    ],
+  },
+  {
+    slug: "window-screen-repair",
+    name: "Window Screen Rescreening",
+    navLabel: "Window screen repair",
+    pageTitle: "Window Screen Repair & Rescreening in Chico, CA",
+    headline: "Torn window screens? Keep the frame when you can.",
+    description: "A hole in the mesh does not always mean you need a whole new window screen. For Chico homes, we quote rescreening by checking whether the existing frame can hold replacement mesh. Tell us how many screens are torn, loose, or pulling away at a corner.",
+    metaDescription: "Torn window screen in Chico? SqueegeeKing quotes replacement mesh for reusable frames. Send a screen count, approximate sizes and photos of damaged corners.",
+    image: "/day/hour-window.jpg",
+    imageAlt: "A close view of a home's window and frame",
+    serviceType: "Window screen rescreening",
+    rhythm: "As needed, on its own or with a window cleaning quote",
+    promise: "We confirm which frames are suitable, the mesh to be replaced, and the price before you decide.",
+    inclusions: [
+      { title: "Torn mesh, sound frame", description: "A puncture, worn mesh, or a loose edge is a good reason to ask about rescreening. Show us the full frame as well as the tear so we can tell whether replacing the mesh makes sense." },
+      { title: "Bent frame or missing screen", description: "A frame that no longer sits square, a broken corner, or an empty opening needs a different assessment. Tell us up front; replacement frames and hardware are not assumed in a mesh-only quote." },
+      { title: "Different sizes on the same property", description: "Group similar window screens and count each size. For an oversized screen or screened porch panel, include approximate dimensions. The opening and mesh width can affect whether we can take the job." },
+    ],
+    pricing: {
+      heading: "What do I need for a rescreening quote?",
+      description: "Send a screen count, approximate width and height, and a photo of the mesh and corners. Measurements are a starting point; you do not need to remove the screen or reach an upper-story window for a picture.",
+      factors: ["Number and size of screens", "Condition of the frame and corners", "Mesh requirements", "Access for removal and refitting"],
+    },
+    questions: [
+      { question: "Is screen washing the same as rescreening?", answer: "No. Washing removes dirt from intact mesh; rescreening replaces the mesh. When requesting window cleaning, identify any screens needing repair so we can price them separately." },
+      { question: "Can I get only the damaged screens redone?", answer: "Yes. List the specific screens you want assessed. There is no need to request mesh replacement for every window just because one screen has a tear." },
+      { question: "Can you quote windows and screens on the same visit?", answer: "Yes. Tell us which glass you want cleaned and which screens need new mesh. We will confirm the scope, materials, and scheduling for each before work begins." },
     ],
   },
   {

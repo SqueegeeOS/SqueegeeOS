@@ -38,7 +38,7 @@ export function buildLocalBusinessJsonLd() {
         url: PUBLIC_SITE_URL,
         telephone: SQUEEGEEKING_PHONE_E164,
         description:
-          "Window cleaning, gutter cleaning, pressure washing, solar panel cleaning, and recurring exterior home care for homeowners in Chico, California.",
+          "Window washing and exterior home care in Chico, California, including gutters, pressure washing, solar panels, roof moss treatment, and window screen rescreening.",
         slogan: "Done the right way. When you join, you are family.",
         image: [
           `${PUBLIC_SITE_URL}/atlas-glass/hero-house-wide.png`,
@@ -95,7 +95,7 @@ export function buildServiceJsonLd(service: PublicService) {
         provider: { "@id": `${PUBLIC_SITE_URL}/#business` },
         availableChannel: {
           "@type": "ServiceChannel",
-          serviceUrl: `${PUBLIC_SITE_URL}/request`,
+          serviceUrl: `${PUBLIC_SITE_URL}/request?service=${service.slug}`,
           servicePhone: {
             "@type": "ContactPoint",
             telephone: SQUEEGEEKING_PHONE_E164,

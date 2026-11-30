@@ -8,6 +8,8 @@ export const serviceOptions = [
   "Gutter Cleaning",
   "Pressure Washing",
   "Solar Panel Cleaning",
+  "Roof Moss Removal & Treatment",
+  "Window Screen Rescreening",
   "Exterior Home Care",
   "Full Home Care Membership",
 ] as const;
