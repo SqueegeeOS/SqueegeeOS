@@ -160,7 +160,7 @@ export function AdminCompanySnapshot() {
       <section aria-labelledby="active-plan-value" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-100/15 px-4 py-3.5 sm:px-5">
         <div>
           <h2 id="active-plan-value" className="text-sm font-semibold text-[#e9dbb5]">Active service plans</h2>
-          <p className="mt-1 text-xs text-emerald-100/75">Annual plan value, not cash collected.</p>
+          <p className="mt-1 text-xs text-emerald-100/75">Annual base plan value, not cash collected.</p>
         </div>
         <p className="text-sm font-medium tabular-nums">
           {loading ? "…" : plans ? `${plans.activeMembers.toLocaleString("en-US")} active · ${formatCents(plans.activeArrCents)}/yr` : "Unavailable"}
