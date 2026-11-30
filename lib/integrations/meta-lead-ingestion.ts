@@ -1,5 +1,6 @@
 import "server-only";
 
+import { PUBLIC_SITE_URL } from "@/lib/brand/urls";
 import { createLeadIntake } from "@/lib/acquisition/leads/repository";
 import type { LeadIntakeRecord } from "@/lib/acquisition/lead-record";
 import { sendLeadNotificationEmail } from "@/lib/acquisition/send-lead-notification-email";
@@ -10,6 +11,7 @@ import { ensureLeadConversation } from "@/lib/communications/repository";
 import { routeInboundLeadToConfiguredOwner } from "@/lib/sales/inbound-lead-routing-server";
 import {
   metaLeadToIntakeInput,
+  parseMetaLeadJson,
   type MetaLeadDetails,
   type MetaLeadWebhookReference,
   type MetaSmsConsentConfiguration,
@@ -79,9 +81,16 @@ async function fetchMetaLeadDetails(input: {
   if (!response.ok) {
     throw new Error(`meta_lead_fetch_failed:${response.status}`);
   }
-  const data = (await response.json().catch(() => null)) as MetaLeadDetails | null;
-  if (!data || typeof data !== "object") throw new Error("meta_lead_invalid_response");
-  return data;
+  let data: unknown;
+  try {
+    data = parseMetaLeadJson(await response.text());
+  } catch {
+    throw new Error("meta_lead_invalid_response");
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("meta_lead_invalid_response");
+  }
+  return data as MetaLeadDetails;
 }
 
 export async function ingestMetaLead(input: {
@@ -118,16 +127,9 @@ function ownerAlertPhone(): string | null {
 }
 
 function ownerAlertBody(lead: LeadIntakeRecord): string {
-  const campaign = lead.sourceCampaignName?.trim();
-  const interest = lead.servicesInterested.join(", ") || "service plan";
-  return [
-    "🔥 HOT FACEBOOK LEAD",
-    lead.name,
-    lead.phone,
-    interest,
-    campaign ? `Campaign: ${campaign}` : null,
-    "Open HomeAtlas → HQ → Communications",
-  ].filter(Boolean).join("\n");
+  // Keep personal contact info inside authenticated HQ, not on a lock screen.
+  const leadUrl = `${PUBLIC_SITE_URL}/hq/requests/${encodeURIComponent(lead.id)}`;
+  return `New Facebook lead.\n${leadUrl}`;
 }
 
 export async function sendOwnerLeadSmsAlert(
@@ -143,11 +145,23 @@ export async function runMetaLeadPostSaveAutomation(
   options: { notifyFounderByEmail?: boolean } = {},
 ): Promise<void> {
   const tasks: Array<Promise<unknown>> = [
-    runLeadAcknowledgementAutomation(lead),
-    sendOwnerLeadSmsAlert(lead),
+    sendOwnerLeadSmsAlert(lead).then((result) => {
+      if (!result.sent) {
+        console.warn("[meta-leads] owner SMS not sent", {
+          leadId: lead.id,
+          reason: result.reason ?? "unknown",
+        });
+      }
+    }),
   ];
-  if (options.notifyFounderByEmail !== false) {
-    tasks.push(sendLeadNotificationEmail(lead));
+
+  // Reconnecting Facebook for owner alerts must not activate the existing
+  // global lead acknowledgement rules or send extra founder notifications.
+  if (process.env.META_LEAD_ADDITIONAL_NOTIFICATIONS_ENABLED?.trim().toLowerCase() === "true") {
+    tasks.push(runLeadAcknowledgementAutomation(lead));
+    if (options.notifyFounderByEmail !== false) {
+      tasks.push(sendLeadNotificationEmail(lead));
+    }
   }
   const results = await Promise.allSettled(tasks);
   if (results.some((result) => result.status === "rejected")) {

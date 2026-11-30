@@ -39,6 +39,15 @@ describe("Meta Lead Ads normalization", () => {
     expect(parseMetaLeadWebhookPayload("not-json")).toBeNull();
   });
 
+  it("preserves exact numeric IDs from Meta's documented webhook format", () => {
+    const raw = '{"object":"page","entry":[{"id":153125381133,"changes":[{"field":"leadgen","value":{"leadgen_id":98765432101234567,"form_id":12312312312}}]}]}';
+    expect(parseMetaLeadWebhookPayload(raw)).toEqual([{
+      leadgenId: "98765432101234567",
+      pageId: "153125381133",
+      formId: "12312312312",
+    }]);
+  });
+
   it("records explicit consent only for an approved form and disclosure", () => {
     const input = metaLeadToIntakeInput({
       reference,
