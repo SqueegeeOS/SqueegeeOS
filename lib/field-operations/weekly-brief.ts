@@ -36,6 +36,7 @@ export interface BriefWork {
   followUp: boolean;
   tipCents: number | null;
   tipUpdatedAt: string | null;
+  technicianTipCents: number | null;
 }
 
 export interface BriefSpan {
@@ -47,6 +48,7 @@ export interface BriefAdjustment { job: string | null; day: string; minutes: num
 
 export interface BriefRow extends BriefWork {
   seconds: number;
+  ownerEstimated: boolean;
   timeState: "available" | "missing" | "review" | "open" | "overlap";
   valuePerHourCents: number | null;
   baseCents: number | null;
@@ -60,6 +62,7 @@ export interface WeeklyBrief {
   checkedAt: string;
   jobberObservedAt: string | null;
   tipsAvailable: boolean;
+  technicianTipsAvailable: boolean;
   rows: BriefRow[];
   recordedSeconds: number;
   workingDays: number;
@@ -74,6 +77,7 @@ export interface WeeklyBrief {
   baseCents: number | null;
   basePerHourCents: number | null;
   tipCents: number;
+  pendingTechnicianTipCents: number;
 }
 
 type Interval = { start: number; end: number; job: string | null };
@@ -126,7 +130,7 @@ export function calculateWeeklyBrief(work: BriefWork[], spans: BriefSpan[], corr
     const timeState: BriefRow["timeState"] = open.has(w.id) ? "open" : ambiguous.has(w.id) ? "overlap" : !seconds ? "missing" : seconds < 120 ? "review" : "available";
     const valueCents = w.jobKey && (duplicates.get(w.jobKey) ?? 0) > 1 ? null : w.valueCents;
     return {
-      ...w, seconds, timeState, valueCents,
+      ...w, seconds, ownerEstimated: correctionSeconds.has(w.id), timeState, valueCents,
       valuePerHourCents: timeState === "available" && valueCents !== null ? Math.round(valueCents * 3600 / seconds) : null,
       baseCents: w.date >= "2026-11-22" && valueCents !== null ? Math.round(valueCents * .20) : null,
     };
@@ -151,5 +155,7 @@ export function calculateWeeklyBrief(work: BriefWork[], spans: BriefSpan[], corr
     baseCents: rows.some(r => r.baseCents !== null) ? rows.reduce((s,r)=>s+(r.baseCents ?? 0),0) : null,
     basePerHourCents: baseSeconds ? Math.round(baseMatched.reduce((s,r)=>s+(r.baseCents??0),0)*3600/baseSeconds) : null,
     tipCents: rows.reduce((s,r)=>s+(r.tipCents ?? 0),0),
+    // A reported amount is pending only if the owner has not confirmed any amount, including $0.
+    pendingTechnicianTipCents: rows.reduce((s,r)=>s+(r.tipCents===null ? r.technicianTipCents ?? 0 : 0),0),
   };
 }

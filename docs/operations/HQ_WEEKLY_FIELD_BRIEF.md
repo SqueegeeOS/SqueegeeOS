@@ -24,3 +24,18 @@ changes. This is not an automated chat ingestion endpoint.
 For official invoice state, continue marking payments in Jobber. Do not use a
 tip edit to set invoice status. If the mirror hasn't yet caught up to an owner
 report, distinguish the two sources instead of silently changing paid status.
+
+## Technician tip reports
+
+In the private technician portal (**Today**), open **Tips** on an assigned
+HomeAtlas job card after the closeout is saved. Enter the total tip received for
+that job; leaving it blank makes no report, and explicitly saving $0 records
+that no tip was received. Tyler can correct the total while that job is
+available through his Field Pass. Saving a tip does not edit the closeout or
+touch payroll, charges, Jobber, or the customer portal.
+
+Deploy the separate `technician_job_tip_reports` migration before the portal
+code. The reported total is tied to the exact closed-out assignment and kept
+apart from the owner-confirmed total. HQ can review technician reports in
+Growth and use **Confirm tip** to record the final amount. A confirmed value
+(including $0) always takes precedence and is not also counted as pending.

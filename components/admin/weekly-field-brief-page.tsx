@@ -35,7 +35,19 @@ function TipEditor({row,onSaved}: {row:BriefRow;onSaved:()=>void}) {
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   if (!row.closeoutId) return <span className="text-muted">{money(row.tipCents)}</span>;
-  if (!editing) return <button type="button" aria-label={`Edit tip for ${row.customer}`} className="min-h-10 rounded-lg border border-foreground/10 px-2 text-sm text-accent hover:border-accent/50" onClick={()=>{setInput(row.tipCents===null?"":(row.tipCents/100).toFixed(2));setError("");setEditing(true);}}>{row.tipCents===null?"Add tip":money(row.tipCents)}</button>;
+  if (!editing) {
+    const suggested = row.tipCents ?? row.technicianTipCents;
+    return (
+      <button
+        type="button"
+        aria-label={`Edit tip for ${row.customer}`}
+        className="min-h-10 rounded-lg border border-foreground/10 px-2 text-sm text-accent hover:border-accent/50"
+        onClick={()=>{setInput(suggested===null?"":(suggested/100).toFixed(2));setError("");setEditing(true);}}
+      >
+        {row.tipCents!==null ? money(row.tipCents) : row.technicianTipCents!==null ? "Confirm tip" : "Add tip"}
+      </button>
+    );
+  }
 
   return <form className="flex max-w-[14rem] flex-wrap items-center gap-1.5" onSubmit={async e=>{
     e.preventDefault();
@@ -129,7 +141,7 @@ export function WeeklyFieldBriefPage() {
           <Metric label="Jobs with field evidence" value={String(report.fieldJobs)} note={`${report.workingDays} recorded work day${report.workingDays===1?"":"s"}`}/>
           <Metric label="Recorded time" value={duration(report.recordedSeconds)} note="Closed punches and active corrections"/>
           <Metric label="Known job value" value={report.valuedJobs?money(report.valueCents):"—"} note={`${report.valuedJobs} of ${report.fieldJobs} jobs priced · not cash`}/>
-          <Metric label="Value / hour" value={money(report.valuePerHourCents)} note={`${report.matchedJobs} matched job${report.matchedJobs===1?"":"s"} · ${duration(report.matchedSeconds)}`}/>
+          <Metric label="Value / hour" value={money(report.valuePerHourCents)} note={`${report.matchedJobs} matched job${report.matchedJobs===1?"":"s"} · ${duration(report.matchedSeconds)}${report.rows.some(r=>r.ownerEstimated&&r.valuePerHourCents!==null)?" · includes owner estimate":""}`}/>
         </div>
         <section className="mt-5 rounded-[1.5rem] border border-foreground/10 bg-surface-elevated p-4 sm:p-6" aria-label="Job economics">
           <h3 className="font-serif text-2xl">Job economics</h3>
@@ -145,19 +157,28 @@ export function WeeklyFieldBriefPage() {
                 {row.followUp && <p className="mt-1 text-xs text-warning">Follow-up flagged</p>}
               </div>
               <div className="grid grid-cols-2 gap-3 sm:contents">
-                <div><p className="text-[10px] uppercase text-muted">Time</p><p className="text-sm">{row.seconds?duration(row.seconds):"—"}</p>{row.timeState!=="available"&&<p className="text-xs text-warning">{timeLabel[row.timeState]}</p>}</div>
+                <div><p className="text-[10px] uppercase text-muted">Time</p><p className="text-sm">{row.seconds?duration(row.seconds):"—"}</p>{row.ownerEstimated&&<p className="text-xs text-muted">Owner estimate</p>}{row.timeState!=="available"&&<p className="text-xs text-warning">{timeLabel[row.timeState]}</p>}</div>
                 <div><p className="text-[10px] uppercase text-muted">Job value</p><p className="text-sm">{money(row.valueCents)}</p><p className="break-words text-xs capitalize text-muted">{row.invoiceStatus?.toLowerCase()==="none"?"No linked invoice":row.invoiceStatus?.replaceAll("_"," ")??"Invoice unknown"}</p></div>
                 <div><p className="text-[10px] uppercase text-muted">Value / hr</p><p className="text-sm">{money(row.valuePerHourCents)}</p></div>
                 <div><p className="text-[10px] uppercase text-muted">Base est.</p><p className="text-sm">{money(row.baseCents)}</p></div>
               </div>
-              <div><p className="mb-1 text-[10px] uppercase text-muted">Tip received</p>{report.tipsAvailable ? <TipEditor key={row.closeoutId??row.id} row={row} onSaved={refresh}/> : <p className="text-xs text-warning">Unavailable</p>}</div>
+              <div>
+                <p className="mb-1 text-[10px] uppercase text-muted">Tip received</p>
+                {report.tipsAvailable ? <TipEditor key={row.closeoutId??row.id} row={row} onSaved={refresh}/> : <p className="text-xs text-warning">Owner confirmation unavailable</p>}
+                {row.technicianTipCents!==null && row.technicianTipCents!==row.tipCents && (
+                  <p className="mt-1 text-xs text-muted">
+                    Tyler reported {money(row.technicianTipCents)}{!report.tipsAvailable ? "" : row.tipCents===null ? " · not confirmed" : " · owner amount used"}
+                  </p>
+                )}
+              </div>
             </article>)}
           </div>
         </section>
-        <section aria-label="Pay and collection notes" className="mt-4 grid gap-3 sm:grid-cols-3">
+        <section aria-label="Pay and collection notes" className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Metric label="Marked paid" value={report.valuedJobs?money(report.paidStatusCents):"—"} note="Jobber invoice status on priced jobs, not bank-confirmed receipts"/>
           <Metric label="Estimated base" value={money(report.baseCents)} note={report.basePerHourCents===null ? "20% on priced jobs from Nov 22, 2026. Not payroll." : `${money(report.basePerHourCents)}/hr on priced jobs with reliable time. Not payroll; double pay isn’t assumed.`}/>
-          <Metric label="Owner-confirmed tips" value={report.tipsAvailable?money(report.tipCents):"—"} note="Separate from job value and base pay. Unreported tips aren't included."/>
+          <Metric label="Owner-confirmed tips" value={report.tipsAvailable?money(report.tipCents):"—"} note="Separate from job value and base pay."/>
+          <Metric label="Tyler-reported tips" value={report.tipsAvailable && report.technicianTipsAvailable ? money(report.pendingTechnicianTipCents) : "—"} note="Still awaiting owner confirmation. Confirmed jobs are not counted here."/>
         </section>
         <p className={`mt-4 text-xs ${mirrorStale?"text-warning":"text-muted"}`}>Jobber mirror {report.jobberObservedAt?stamped.format(new Date(report.jobberObservedAt)):"timestamp unavailable"}{mirrorStale?" · payment and job values may be behind":""}. Values are omitted when visit pricing can’t be separated safely.</p>
       </>}
