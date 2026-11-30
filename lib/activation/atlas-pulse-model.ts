@@ -109,11 +109,17 @@ export interface JourneyStageInput {
   hasPresentation: boolean;
   hasAgreement: boolean;
   paymentReady: boolean;
+  paymentRail?: "stripe_card" | "manual_cash_check";
+  linkedPropertyVisitOnly?: boolean;
   portalUrl: string | null;
   welcomeDeliveryStatus: string | null;
   manualEmailComplete?: boolean;
   manualPortalComplete?: boolean;
   jobberLinked: boolean;
+  jobberLinkKnown?: boolean;
+  scheduleKnown?: boolean;
+  welcomeHistoryKnown?: boolean;
+  founderConfirmationKnown?: boolean;
   visitScheduled: boolean;
 }
 
@@ -175,7 +181,7 @@ export function buildJourneyStages(input: JourneyStageInput): AtlasPulseStage[] 
           ? "attention"
           : "waiting",
       detail: input.paymentReady
-        ? "Card on file"
+        ? input.paymentRail === "manual_cash_check" ? "Cash/check approved" : "Card on file"
         : input.hasAgreement
           ? "Payment setup is incomplete"
           : "Waiting for a signed agreement",
@@ -187,7 +193,9 @@ export function buildJourneyStages(input: JourneyStageInput): AtlasPulseStage[] 
         ? "waiting"
         : input.manualEmailComplete || deliveryComplete
           ? "complete"
-          : input.portalUrl
+          : input.welcomeHistoryKnown === false || input.founderConfirmationKnown === false
+            ? "waiting"
+            : input.portalUrl
             ? "attention"
             : "waiting",
       detail: !input.paymentReady
@@ -196,7 +204,9 @@ export function buildJourneyStages(input: JourneyStageInput): AtlasPulseStage[] 
           ? "Founder confirmed the email handoff"
           : deliveryComplete
           ? "Welcome email delivered"
-          : deliveryAccepted
+          : input.welcomeHistoryKnown === false || input.founderConfirmationKnown === false
+            ? "Welcome email handoff could not be verified"
+            : deliveryAccepted
             ? "Email accepted; delivery pending"
             : deliveryFailed
               ? `Delivery needs attention (${welcomeStatus})`
@@ -209,7 +219,7 @@ export function buildJourneyStages(input: JourneyStageInput): AtlasPulseStage[] 
       label: STAGE_LABELS.portal,
       status: !input.paymentReady
         ? "waiting"
-        : !input.portalUrl
+        : !input.portalUrl || input.founderConfirmationKnown === false
           ? "waiting"
           : input.manualPortalComplete
             ? "complete"
@@ -218,19 +228,25 @@ export function buildJourneyStages(input: JourneyStageInput): AtlasPulseStage[] 
         ? "Waiting for payment setup"
         : !input.portalUrl
           ? "Portal link is not ready"
-          : input.manualPortalComplete
+          : input.founderConfirmationKnown === false
+            ? "Portal handoff could not be verified"
+            : input.manualPortalComplete
             ? "Founder confirmed customer portal access"
             : "Portal is ready; customer access is unconfirmed",
     },
     {
       id: "jobber",
       label: STAGE_LABELS.jobber,
-      status: input.jobberLinked
+      status: input.jobberLinkKnown === false
+        ? "waiting"
+        : input.jobberLinked
         ? "complete"
         : input.paymentReady
           ? "attention"
           : "waiting",
-      detail: input.jobberLinked
+      detail: input.jobberLinkKnown === false
+        ? "Jobber pairing data unavailable"
+        : input.jobberLinked
         ? "Customer identity paired"
         : input.paymentReady
           ? "Pair this customer to Jobber"
@@ -239,13 +255,17 @@ export function buildJourneyStages(input: JourneyStageInput): AtlasPulseStage[] 
     {
       id: "scheduled",
       label: STAGE_LABELS.scheduled,
-      status: input.visitScheduled
+      status: input.scheduleKnown === false || input.linkedPropertyVisitOnly
+        ? "waiting"
+        : input.visitScheduled
         ? "complete"
         : input.jobberLinked
           ? "attention"
           : "waiting",
-      detail: input.visitScheduled
-        ? "Next visit is on the calendar"
+      detail: input.scheduleKnown === false
+        ? "Upcoming visit could not be verified"
+        : input.visitScheduled
+        ? input.linkedPropertyVisitOnly ? "Upcoming Jobber visit at this property; plan scope unverified" : "Next visit is on the calendar"
         : input.jobberLinked
           ? "Next visit is not scheduled"
           : "Waiting for Jobber pairing",
@@ -272,6 +292,10 @@ export function buildJourneyActions(input: {
   manualEmailComplete?: boolean;
   manualPortalComplete?: boolean;
   jobberLinked: boolean;
+  jobberLinkKnown?: boolean;
+  scheduleKnown?: boolean;
+  welcomeHistoryKnown?: boolean;
+  founderConfirmationKnown?: boolean;
   jobberWebUri: string | null;
   visitScheduled: boolean;
 }): AtlasPulseAction[] {
@@ -304,7 +328,7 @@ export function buildJourneyActions(input: {
     });
   }
   if (input.membershipId && input.paymentReady && input.portalUrl) {
-    actions.push({
+    if (input.welcomeHistoryKnown !== false) actions.push({
       id: "resend-welcome",
       kind: "resend_welcome",
       label: "Resend welcome email",
@@ -313,7 +337,7 @@ export function buildJourneyActions(input: {
     const founderConfirmed = Boolean(
       input.manualEmailComplete && input.manualPortalComplete,
     );
-    actions.push({
+    if (input.founderConfirmationKnown !== false) actions.push({
       id: founderConfirmed ? "undo-founder-confirmation" : "confirm-handoff",
       kind: "set_manual_completion",
       label: founderConfirmed
@@ -323,7 +347,7 @@ export function buildJourneyActions(input: {
       completed: !founderConfirmed,
     });
   }
-  if (!input.jobberLinked) {
+  if (input.jobberLinkKnown !== false && !input.jobberLinked) {
     actions.push({
       id: "pair-jobber",
       kind: "pair_jobber",
@@ -331,7 +355,7 @@ export function buildJourneyActions(input: {
       href: "/hq/jobber",
       primary: actions.length === 0,
     });
-  } else if (!input.visitScheduled && input.jobberWebUri) {
+  } else if (input.jobberLinked && input.scheduleKnown !== false && !input.visitScheduled && input.jobberWebUri) {
     actions.push({
       id: "schedule-jobber",
       kind: "open_jobber",

@@ -576,6 +576,8 @@ export async function loadMembershipCommandCenter(): Promise<MembershipCommandCe
       visitsPerYear: membership.visits_per_year,
       nextServiceDate: nextService.date,
       nextServiceLabel: nextService.label,
+      hasScheduledService: appointment?.status === "scheduled",
+      paymentArrangementReady,
       paymentStatus,
       cardLabel,
       paymentRail: membership.payment_rail,

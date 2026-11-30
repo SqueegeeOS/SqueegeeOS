@@ -27,6 +27,53 @@ describe("Atlas Pulse journey", () => {
     expect(buildExceptionCodes(stages)).toEqual([]);
   });
 
+  it("marks approved cash/check ready without treating a billing window as a booked visit", () => {
+    const stages = buildJourneyStages({
+      hasLead: true, hasPresentation: true, hasAgreement: true,
+      paymentReady: true, paymentRail: "manual_cash_check",
+      portalUrl: "/portal/example", welcomeDeliveryStatus: "delivered",
+      manualPortalComplete: true, jobberLinked: true, visitScheduled: false,
+    });
+    expect(stages.find((stage) => stage.id === "payment")).toMatchObject({
+      status: "complete", detail: "Cash/check approved",
+    });
+    expect(stages.find((stage) => stage.id === "scheduled")).toMatchObject({
+      status: "attention", detail: "Next visit is not scheduled",
+    });
+  });
+
+  it("distinguishes property-level visit evidence from a confirmed membership visit", () => {
+    const stages = buildJourneyStages({
+      hasLead: true, hasPresentation: true, hasAgreement: true,
+      paymentReady: true, portalUrl: null, welcomeDeliveryStatus: null,
+      jobberLinked: true, visitScheduled: true, linkedPropertyVisitOnly: true,
+    });
+    expect(stages.find((stage) => stage.id === "scheduled")).toMatchObject({
+      status: "waiting", detail: "Upcoming Jobber visit at this property; plan scope unverified",
+    });
+    expect(buildExceptionCodes(stages)).not.toContain("scheduled");
+  });
+
+  it("does not report missing payments, appointments, or links from unavailable evidence", () => {
+    const stages = buildJourneyStages({
+      hasLead: true, hasPresentation: true, hasAgreement: true, paymentReady: true,
+      portalUrl: "/portal/example", welcomeDeliveryStatus: null,
+      jobberLinked: false, jobberLinkKnown: false, scheduleKnown: false,
+      welcomeHistoryKnown: false, founderConfirmationKnown: false, visitScheduled: false,
+    });
+    expect(buildExceptionCodes(stages)).toEqual([]);
+    expect(journeyCompletionPercent(stages)).toBeLessThan(100);
+
+    const actions = buildJourneyActions({
+      membershipId: "membership", presentationId: "presentation", homeownerId: "homeowner",
+      portalUrl: "/portal/example", paymentReady: true, hasAgreement: true,
+      jobberLinked: false, jobberLinkKnown: false, scheduleKnown: false,
+      welcomeHistoryKnown: false, founderConfirmationKnown: false,
+      jobberWebUri: null, visitScheduled: false,
+    });
+    expect(actions.map((action) => action.id)).toEqual(["copy-portal", "open-passport"]);
+  });
+
   it("keeps an accepted email visible until delivery is confirmed", () => {
     const stages = buildJourneyStages({
       hasLead: true,

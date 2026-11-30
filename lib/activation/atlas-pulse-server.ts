@@ -2,6 +2,7 @@ import "server-only";
 
 import { loadMembershipCommandCenter } from "@/lib/admin/membership-command-center-server";
 import type { MembershipMemberRow } from "@/lib/admin/membership-command-center-types";
+import { formatBusinessCalendarDate } from "@/lib/admin/company-business-timezone";
 import {
   getJobberConfigStatus,
   JOBBER_CONNECTION_ID,
@@ -24,6 +25,7 @@ import { isStripeLiveMode } from "@/lib/stripe/mode";
 import {
   createServerSupabaseClient,
   isSupabaseConfigured,
+  isServiceRoleConfigured,
 } from "@/lib/persistence/supabase/client";
 import {
   buildCareOpportunities,
@@ -147,11 +149,11 @@ function propertySearchLabel(property: PropertySearchRow): string {
 
 function nextActionLabel(stages: ReturnType<typeof buildJourneyStages>): string {
   const next = stages.find((stage) => stage.status === "attention");
-  return next?.detail ?? "Journey complete";
+  return next?.detail ?? stages.find((stage) => stage.status === "waiting")?.detail ?? "Journey complete";
 }
 
 function paymentReady(member: MembershipMemberRow): boolean {
-  return member.paymentStatus === "card_on_file";
+  return member.paymentArrangementReady ?? (member.paymentStatus === "card_on_file");
 }
 
 function integration(
@@ -168,6 +170,9 @@ async function loadIntegrations(input: {
   supabaseReachable: boolean;
   latestJobberWebhookAt: string | null;
   jobberWebhookTableReady: boolean;
+  jobberVisitMirrorFresh: boolean;
+  jobberClientMirrorFresh: boolean;
+  jobberTablesReady: boolean;
   latestCommunicationAt: string | null;
   communicationsTableReady: boolean;
 }): Promise<AtlasPulseIntegration[]> {
@@ -225,18 +230,25 @@ async function loadIntegrations(input: {
       "jobber",
       "Jobber",
       jobberConnected
-        ? input.jobberWebhookTableReady && input.latestJobberWebhookAt
+        ? input.jobberTablesReady && input.jobberVisitMirrorFresh && input.jobberClientMirrorFresh
           ? "healthy"
           : "attention"
         : "offline",
       jobberConnected
-        ? input.latestJobberWebhookAt
-          ? "Connected and receiving events"
-          : "Connected; webhook heartbeat not seen yet"
+        ? !input.jobberTablesReady
+          ? "Connected; some customer data could not load"
+          : input.jobberVisitMirrorFresh && input.jobberClientMirrorFresh
+            ? "Customer and visit mirrors recently observed"
+            : "Connected; one or both mirrors may be out of date"
         : jobberConfig.configured
           ? "Authorization needs attention"
           : "OAuth environment is incomplete",
-      jobberDetail,
+      [
+        jobberDetail,
+        input.jobberWebhookTableReady
+          ? input.latestJobberWebhookAt ? `Last webhook receipt: ${input.latestJobberWebhookAt}` : "No webhook receipt recorded"
+          : "Webhook history unavailable",
+      ].filter(Boolean).join(" · "),
     ),
     integration(
       "stripe",
@@ -281,8 +293,9 @@ async function loadIntegrations(input: {
       "deployment",
       "Deployment",
       process.env.VERCEL === "1" ? "healthy" : "attention",
-      process.env.VERCEL === "1"
-        ? "Running on Vercel production infrastructure"
+      process.env.VERCEL_ENV === "production"
+        ? "Production deployment"
+        : process.env.VERCEL === "1" ? "Vercel preview deployment"
         : "Running outside Vercel",
       deploymentSha ? `Commit ${deploymentSha.slice(0, 7)}` : null,
     ),
@@ -294,13 +307,15 @@ function emptyDashboard(): AtlasPulseDashboard {
   return {
     connected: false,
     loadedAt,
+    jobberLastVisitObservedAt: null,
+    journeyCoverage: "unavailable",
     summary: {
       totalJourneys: 0,
       completedJourneys: 0,
       needsAttention: 0,
-      unpairedJobber: 0,
-      unscheduledMembers: 0,
-      revenueRadar: 0,
+      unpairedJobber: null,
+      unscheduledMembers: null,
+      revenueRadar: null,
     },
     customers: [],
     matchSuggestions: [],
@@ -322,7 +337,7 @@ function emptyDashboard(): AtlasPulseDashboard {
 }
 
 export async function loadAtlasPulseDashboard(): Promise<AtlasPulseDashboard> {
-  if (!isSupabaseConfigured()) return emptyDashboard();
+  if (!isSupabaseConfigured() || !isServiceRoleConfigured()) return emptyDashboard();
 
   const loadedAt = new Date().toISOString();
   const dataNotes: string[] = [];
@@ -352,6 +367,9 @@ export async function loadAtlasPulseDashboard(): Promise<AtlasPulseDashboard> {
     addonsResult,
     clientCountResult,
     webhookResult,
+    latestVisitResult,
+    propertyLinksResult,
+    futureVisitsResult,
   ] = await Promise.all([
     homeownerIds.length
       ? supabase
@@ -372,6 +390,7 @@ export async function loadAtlasPulseDashboard(): Promise<AtlasPulseDashboard> {
       .from("presentations")
       .select(
         "id, homeowner_id, membership_id, client_name, client_email, client_address, tier, status, signed_at, agreement_id, created_at, updated_at",
+        { count: "exact" },
       )
       .order("updated_at", { ascending: false })
       .limit(250),
@@ -379,13 +398,14 @@ export async function loadAtlasPulseDashboard(): Promise<AtlasPulseDashboard> {
       .from("lead_intakes")
       .select(
         "id, name, phone, email, service_address, membership_tier, status, submitted_at",
+        { count: "exact" },
       )
       .in("status", ["new", "contacted", "scheduled"])
       .order("submitted_at", { ascending: false })
       .limit(250),
     supabase
       .from("jobber_customer_links")
-      .select("external_client_id, homeowner_id, updated_at")
+      .select("external_client_id, homeowner_id, updated_at", { count: "exact" })
       .eq("connection_id", JOBBER_CONNECTION_ID)
       .eq("link_state", "active")
       .limit(1000),
@@ -396,7 +416,8 @@ export async function loadAtlasPulseDashboard(): Promise<AtlasPulseDashboard> {
       )
       .eq("connection_id", JOBBER_CONNECTION_ID)
       .eq("is_archived", false)
-      .order("last_seen_at", { ascending: false })
+      .order("last_seen_at", { ascending: false, nullsFirst: false })
+      .order("external_client_id")
       .limit(500),
     membershipIds.length
       ? supabase
@@ -440,6 +461,30 @@ export async function loadAtlasPulseDashboard(): Promise<AtlasPulseDashboard> {
       .order("received_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    supabase
+      .from("jobber_visit_projections")
+      .select("last_seen_at")
+      .eq("connection_id", JOBBER_CONNECTION_ID)
+      .order("last_seen_at", { ascending: false, nullsFirst: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("jobber_property_links")
+      .select("external_property_id, membership_id, property_id", { count: "exact" })
+      .eq("connection_id", JOBBER_CONNECTION_ID)
+      .eq("link_state", "active")
+      .order("id")
+      .limit(1000),
+    supabase
+      .from("jobber_visit_projections")
+      .select("external_property_id, scheduled_start", { count: "exact" })
+      .eq("connection_id", JOBBER_CONNECTION_ID)
+      .eq("is_complete", false)
+      .eq("visit_status", "UPCOMING")
+      .gte("scheduled_start", loadedAt)
+      .order("scheduled_start")
+      .order("id")
+      .limit(1000),
   ]);
 
   if (homeownersResult.error) throw new Error(homeownersResult.error.message);
@@ -447,12 +492,50 @@ export async function loadAtlasPulseDashboard(): Promise<AtlasPulseDashboard> {
   if (propertiesResult.error) throw new Error(propertiesResult.error.message);
   if (presentationsResult.error) throw new Error(presentationsResult.error.message);
   if (leadsResult.error) throw new Error(leadsResult.error.message);
-  if (addonsResult.error && !missingRelation(addonsResult.error)) {
+  if (addonsResult.error) {
     dataNotes.push("Recent add-on history could not be loaded.");
   }
 
   const jobberTablesReady =
-    !linksResult.error && !clientsResult.error && !clientCountResult.error;
+    !linksResult.error && !clientsResult.error && !clientCountResult.error &&
+    typeof linksResult.count === "number" && linksResult.count <= (linksResult.data?.length ?? 0);
+  const jobberClientCoverage = jobberTablesReady && typeof clientCountResult.count === "number" &&
+    clientCountResult.count <= (clientsResult.data?.length ?? 0);
+  const jobberLastVisitObservedAt = (latestVisitResult.data?.last_seen_at as string | undefined) ?? null;
+  const mirrorRecent = (value: string | null) => {
+    const age = Date.parse(loadedAt) - Date.parse(value ?? "");
+    return Number.isFinite(age) && age >= 0 && age <= 45 * 60 * 1000;
+  };
+  const jobberVisitMirrorFresh = !latestVisitResult.error && mirrorRecent(jobberLastVisitObservedAt);
+  const scheduleKnown = jobberVisitMirrorFresh && !propertyLinksResult.error && !futureVisitsResult.error &&
+    typeof propertyLinksResult.count === "number" && propertyLinksResult.count <= (propertyLinksResult.data?.length ?? 0) &&
+    typeof futureVisitsResult.count === "number" && futureVisitsResult.count <= (futureVisitsResult.data?.length ?? 0);
+  const earliestVisitByJobberProperty = new Map<string, string>();
+  if (scheduleKnown) {
+    for (const row of (futureVisitsResult.data ?? []) as Array<{ external_property_id: string; scheduled_start: string }>) {
+      if (!earliestVisitByJobberProperty.has(row.external_property_id)) {
+        earliestVisitByJobberProperty.set(row.external_property_id, row.scheduled_start);
+      }
+    }
+  }
+  const candidateByMembership = new Map<string, string>();
+  if (scheduleKnown) {
+    const memberById = new Map(memberRows.map((row) => [row.membershipId, row]));
+    for (const link of (propertyLinksResult.data ?? []) as Array<{ membership_id: string; external_property_id: string; property_id: string }>) {
+      const visit = earliestVisitByJobberProperty.get(link.external_property_id);
+      if (!visit || memberById.get(link.membership_id)?.propertyId !== link.property_id) continue;
+      const current = candidateByMembership.get(link.membership_id);
+      if (!current || Date.parse(visit) < Date.parse(current)) candidateByMembership.set(link.membership_id, visit);
+    }
+  }
+  const jobberClientMirrorFresh = !clientsResult.error && mirrorRecent(clientsResult.data?.[0]?.last_seen_at ?? null);
+  const journeyCoverage = (typeof presentationsResult.count !== "number" || typeof leadsResult.count !== "number" ||
+    presentationsResult.count > (presentationsResult.data?.length ?? 0) ||
+    leadsResult.count > (leadsResult.data?.length ?? 0))
+    ? "limited" as const : "complete" as const;
+  if (journeyCoverage === "limited") dataNotes.push("The journey queue shows a limited set of recent presentations and leads. Counts describe this list, not the whole pipeline.");
+  if (!scheduleKnown) dataNotes.push("Jobber scheduling data is stale or incomplete. Scheduling counts are unavailable until it refreshes.");
+  if (jobberTablesReady && !jobberClientCoverage) dataNotes.push("The Jobber client list is limited. The total number of unpaired clients is unavailable.");
   if (!jobberTablesReady) {
     dataNotes.push(
       missingRelation(linksResult.error) || missingRelation(clientsResult.error)
@@ -535,7 +618,7 @@ export async function loadAtlasPulseDashboard(): Promise<AtlasPulseDashboard> {
     (client) => !linkedExternalIds.has(client.external_client_id),
   );
   const matchSuggestions: AtlasPulseMatchSuggestion[] = [];
-  for (const client of unpairedClients.slice(0, 100)) {
+  for (const client of (jobberClientMirrorFresh ? unpairedClients.slice(0, 100) : [])) {
     let best: AtlasPulseMatchSuggestion | null = null;
     for (const homeowner of allHomeowners) {
       if (linkByHomeowner.has(homeowner.id)) continue;
@@ -573,9 +656,11 @@ export async function loadAtlasPulseDashboard(): Promise<AtlasPulseDashboard> {
 
   const customers: AtlasPulseCustomer[] = [];
   const usedPresentationIds = new Set<string>();
-  const currentMonth = new Date().getUTCMonth() + 1;
+  const currentMonth = Number(formatBusinessCalendarDate(new Date(loadedAt)).slice(5, 7));
 
   for (const member of memberRows) {
+    const linkedUpcomingAt = member.membershipId ? candidateByMembership.get(member.membershipId) : null;
+    const visitScheduled = member.hasScheduledService === true || Boolean(linkedUpcomingAt);
     const contact = homeownerById.get(member.homeownerId) ?? null;
     const presentation = member.presentationId
       ? presentationById.get(member.presentationId) ?? null
@@ -595,12 +680,18 @@ export async function loadAtlasPulseDashboard(): Promise<AtlasPulseDashboard> {
       hasPresentation: Boolean(member.presentationId),
       hasAgreement: Boolean(member.agreementId),
       paymentReady: paymentReady(member),
+      paymentRail: member.paymentRail,
+      linkedPropertyVisitOnly: !member.hasScheduledService && Boolean(linkedUpcomingAt),
       portalUrl: member.portalUrl,
       welcomeDeliveryStatus: communication?.status ?? null,
       manualEmailComplete: confirmation?.email_complete ?? false,
       manualPortalComplete: confirmation?.portal_complete ?? false,
       jobberLinked: Boolean(link),
-      visitScheduled: Boolean(member.nextServiceLabel),
+      jobberLinkKnown: jobberTablesReady,
+      welcomeHistoryKnown: communicationsTableReady,
+      founderConfirmationKnown: confirmationsTableReady,
+      scheduleKnown,
+      visitScheduled,
     });
     const actions = buildJourneyActions({
       membershipId: member.membershipId,
@@ -613,7 +704,11 @@ export async function loadAtlasPulseDashboard(): Promise<AtlasPulseDashboard> {
       manualPortalComplete: confirmation?.portal_complete ?? false,
       jobberLinked: Boolean(link),
       jobberWebUri: jobberClient?.jobber_web_uri ?? null,
-      visitScheduled: Boolean(member.nextServiceLabel),
+      jobberLinkKnown: jobberTablesReady,
+      welcomeHistoryKnown: communicationsTableReady,
+      founderConfirmationKnown: confirmationsTableReady,
+      scheduleKnown,
+      visitScheduled,
     });
     customers.push({
       recordKey: member.membershipId
@@ -652,8 +747,9 @@ export async function loadAtlasPulseDashboard(): Promise<AtlasPulseDashboard> {
         webUri: jobberClient?.jobber_web_uri ?? null,
         suggestedMatch: suggestionByHomeowner.get(member.homeownerId) ?? null,
       },
-      nextServiceLabel: member.nextServiceLabel,
-      opportunities: member.membershipId
+      nextServiceLabel: !scheduleKnown ? null : member.hasScheduledService ? member.nextServiceLabel
+        : linkedUpcomingAt ? `${formatBusinessCalendarDate(new Date(linkedUpcomingAt))} (Jobber property visit)` : null,
+      opportunities: member.isActive && member.membershipId && !addonsResult.error
         ? buildCareOpportunities({
             month: currentMonth,
             recentServiceNames:
@@ -693,6 +789,7 @@ export async function loadAtlasPulseDashboard(): Promise<AtlasPulseDashboard> {
       manualEmailComplete: false,
       manualPortalComplete: false,
       jobberLinked: Boolean(link),
+      jobberLinkKnown: jobberTablesReady,
       visitScheduled: false,
     });
     customers.push({
@@ -722,6 +819,8 @@ export async function loadAtlasPulseDashboard(): Promise<AtlasPulseDashboard> {
         manualEmailComplete: false,
         manualPortalComplete: false,
         jobberLinked: Boolean(link),
+        jobberLinkKnown: jobberTablesReady,
+        scheduleKnown: false,
         jobberWebUri: jobberClient?.jobber_web_uri ?? null,
         visitScheduled: false,
       }),
@@ -835,10 +934,12 @@ export async function loadAtlasPulseDashboard(): Promise<AtlasPulseDashboard> {
     supabaseReachable: true,
     latestJobberWebhookAt,
     jobberWebhookTableReady,
+    jobberVisitMirrorFresh,
+    jobberClientMirrorFresh,
+    jobberTablesReady,
     latestCommunicationAt,
     communicationsTableReady,
   });
-  const totalJobberClients = jobberTablesReady ? clientCountResult.count ?? 0 : 0;
   const revenueRadar = customers.reduce(
     (sum, customer) =>
       sum +
@@ -852,6 +953,8 @@ export async function loadAtlasPulseDashboard(): Promise<AtlasPulseDashboard> {
   return {
     connected: true,
     loadedAt,
+    jobberLastVisitObservedAt,
+    journeyCoverage,
     summary: {
       totalJourneys: customers.length,
       completedJourneys: customers.filter(
@@ -860,11 +963,11 @@ export async function loadAtlasPulseDashboard(): Promise<AtlasPulseDashboard> {
       needsAttention: customers.filter(
         (customer) => customer.exceptionCodes.length > 0,
       ).length,
-      unpairedJobber: Math.max(0, totalJobberClients - links.length),
-      unscheduledMembers: memberRows.filter(
-        (member) => member.isActive && !member.nextServiceLabel,
-      ).length,
-      revenueRadar,
+      unpairedJobber: jobberClientCoverage && jobberClientMirrorFresh ? unpairedClients.length : null,
+      unscheduledMembers: scheduleKnown ? memberRows.filter(
+        (member) => member.isActive && member.hasScheduledService !== true && (!member.membershipId || !candidateByMembership.has(member.membershipId)),
+      ).length : null,
+      revenueRadar: addonsResult.error ? null : revenueRadar,
     },
     customers,
     matchSuggestions: matchSuggestions.slice(0, 12),

@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
-import { GrowthOperatingLoopPage } from "@/components/admin/growth-operating-loop-page";
+import { WeeklyFieldBriefPage } from "@/components/admin/weekly-field-brief-page";
 
 export const metadata: Metadata = {
-  title: "Growth Engine | Headquarters | SqueegeeKing",
-  description:
-    "Private operating view for sales velocity, independent production, and recurring ARR growth.",
+  title: "Growth & Weekly Field Operations | HomeAtlas HQ",
+  description: "Private HomeAtlas field operations and weekly technician briefs.",
   robots: { index: false, follow: false },
 };
 
 export default function HqGrowthPage() {
-  return <GrowthOperatingLoopPage />;
+  return <WeeklyFieldBriefPage />;
 }

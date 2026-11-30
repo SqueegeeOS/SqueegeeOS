@@ -117,13 +117,15 @@ export interface AtlasPulseIntegration {
 export interface AtlasPulseDashboard {
   connected: boolean;
   loadedAt: string;
+  jobberLastVisitObservedAt: string | null;
+  journeyCoverage: "complete" | "limited" | "unavailable";
   summary: {
     totalJourneys: number;
     completedJourneys: number;
     needsAttention: number;
-    unpairedJobber: number;
-    unscheduledMembers: number;
-    revenueRadar: number;
+    unpairedJobber: number | null;
+    unscheduledMembers: number | null;
+    revenueRadar: number | null;
   };
   customers: AtlasPulseCustomer[];
   matchSuggestions: AtlasPulseMatchSuggestion[];
