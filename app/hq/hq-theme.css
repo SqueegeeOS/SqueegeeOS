@@ -1,0 +1,77 @@
+/* The owner workspace has its own palette. Public, customer and tech views
+   continue to use their existing theme. */
+.squeegee-hq-theme {
+  --background: #0b1615;
+  --foreground: #f6f4e9;
+  --muted: #a3b4ab;
+  --accent: #e7cf9d;
+  --accent-soft: #e7cf9d33;
+  --surface: #142321;
+  --surface-elevated: #1b2e2a;
+  --border: #c7dfd321;
+  --border-strong: #c7dfd339;
+  --control-bg: #a8cfbd0f;
+  --control-bg-hover: #a8cfbd20;
+  --on-accent: #10201b;
+  --glass-bg: #172a26;
+  --glass-bg-subtle: #142321;
+  --glass-bg-elevated: #1b302a;
+  --glass-border: #c7dfd329;
+  --glass-highlight: #eff8ee0d;
+  --radius-control: 0.75rem;
+  --radius-card: 1rem;
+  --radius-card-lg: 1.5rem;
+  --hq-nav-surface: #10221f;
+  --hq-menu-surface: #152b26;
+  --hq-green: #99d6b4;
+  background: var(--background);
+}
+
+.squeegee-hq-theme .craft-stage {
+  background:
+    radial-gradient(ellipse at 15% 0%, #18362d 0%, transparent 46rem),
+    var(--background);
+}
+
+.squeegee-hq-theme .craft-stage-warmth {
+  background: radial-gradient(ellipse at 90% -20%, #d7b27118, transparent 46%);
+}
+
+.squeegee-hq-theme .hq-command-bar {
+  background: var(--hq-nav-surface);
+  border-color: #c7dfd339;
+  box-shadow: 0 10px 32px #050a0990, inset 0 1px #e8d1a21a;
+}
+
+.squeegee-hq-theme .hq-command-link[aria-current="page"] {
+  color: var(--foreground);
+  background: #a0d9bb20;
+}
+
+.squeegee-hq-theme .hq-command-link[aria-current="page"] svg {
+  color: var(--hq-green);
+}
+
+.squeegee-hq-theme .hq-company-plaque {
+  background:
+    radial-gradient(ellipse at 80% -25%, #345847 0%, transparent 58%),
+    linear-gradient(125deg, #203c33, #102621 58%, #122b24);
+  border: 1px solid #d5b98373;
+  box-shadow: inset 0 0 0 4px #10221fa8, inset 0 0 0 5px #d5b98325, 0 20px 54px #030a085c;
+}
+
+.squeegee-hq-theme .hq-company-plaque::before {
+  content: "";
+  position: absolute;
+  right: -5rem;
+  top: -3rem;
+  width: min(34rem, 70%);
+  height: 24rem;
+  z-index: -1;
+  pointer-events: none;
+  transform: rotate(-23deg);
+  background:
+    repeating-linear-gradient(90deg, #deca971c 0 1px, transparent 1px 4.3rem),
+    repeating-linear-gradient(0deg, #deca971c 0 1px, transparent 1px 4.3rem);
+  mask-image: radial-gradient(ellipse at 60% 26%, #000 0%, transparent 75%);
+}

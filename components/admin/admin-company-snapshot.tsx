@@ -146,10 +146,19 @@ export function AdminCompanySnapshot() {
     jobCount: eras.before.jobCount + olderJobCount,
   } : undefined;
   return (
-    <section aria-labelledby="company-snapshot" className="relative isolate overflow-hidden rounded-[2rem] border border-emerald-400/20 bg-[#102723] p-5 text-[#f6f6eb] sm:p-8">
-      <div aria-hidden className="pointer-events-none absolute -right-20 -top-24 -z-10 size-96 rounded-full border border-emerald-200/20 shadow-[0_0_0_24px_rgba(110,231,183,.04),0_0_0_52px_rgba(110,231,183,.04),0_0_0_88px_rgba(110,231,183,.025)]"/>
-      <p className="text-[10px] font-semibold uppercase tracking-[0.23em] text-[#e9dbb5]">Squeegee OS · Est. 2023</p>
-      <h1 id="company-snapshot" className="mt-2 font-serif text-2xl sm:text-3xl">What we’ve built</h1>
+    <section aria-labelledby="company-snapshot" className="hq-company-plaque relative isolate overflow-hidden rounded-[1.6rem] border border-emerald-400/20 bg-[#102723] p-5 text-[#f6f6eb] sm:p-8">
+      <div className="flex flex-wrap items-center gap-3">
+        <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full border border-[#e2c58d]/55 bg-black/15 text-[#ebd3a5]">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M5 8h14M8 11h8m-4 0v7m5-13h4m-2-2v4M3 16h4m-2-2v4"/>
+          </svg>
+        </span>
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.23em] text-[#efd8ae]">Squeegee OS · Est. 2023</p>
+          <p className="mt-0.5 text-[9px] uppercase tracking-[0.18em] text-emerald-100/75">SqueegeeKing operating record</p>
+        </div>
+      </div>
+      <h1 id="company-snapshot" className="mt-4 font-serif text-2xl sm:text-3xl">What we’ve built</h1>
       <p className="mt-3 break-words font-serif text-[clamp(2.25rem,12vw,3rem)] leading-none tracking-tight sm:text-7xl lg:text-8xl" aria-live="polite">
         {loading ? "…" : history ? formatCents(history.amountCents + olderWorkCents) : "Unavailable"}
       </p>
