@@ -106,6 +106,7 @@ export interface HqMembershipUpcomingVisit {
 interface MembershipAppointmentRow {
   id: string;
   property_id: string;
+  jobber_membership_id: string | null;
   external_id: string;
   service_type: string;
   scheduled_at: string;
@@ -303,7 +304,7 @@ export async function GET(request: Request) {
       propertyIds.length > 0
         ? await supabase
             .from("member_appointments")
-            .select("id, property_id, external_id, service_type, scheduled_at, status, notes", { count: "exact" })
+            .select("id, property_id, jobber_membership_id, external_id, service_type, scheduled_at, status, notes", { count: "exact" })
             .in("property_id", propertyIds)
             .eq("provider", AUTHORITATIVE_APPOINTMENT_PROVIDER)
             .in("provenance_state", [...AUTHORITATIVE_APPOINTMENT_PROVENANCE_STATES])
@@ -396,9 +397,11 @@ export async function GET(request: Request) {
     );
 
     const out: HqMembershipRow[] = rows.map((m) => {
-      const appointmentVisits: MembershipVisitProgressInput[] = (
-        appointmentsByProperty.get(m.property_id) ?? []
-      ).map((appointment) => ({
+      // Property identity alone does not prove a visit belongs to this plan.
+      // An unscoped appointment can still appear via the read-only property fallback.
+      const scopedAppointments = (appointmentsByProperty.get(m.property_id) ?? [])
+        .filter(appointment => appointment.jobber_membership_id === m.id);
+      const appointmentVisits: MembershipVisitProgressInput[] = scopedAppointments.map((appointment) => ({
         id: appointment.id,
         scheduledAt: appointment.scheduled_at,
         status: appointment.status,
@@ -407,9 +410,7 @@ export async function GET(request: Request) {
         source: "verified_jobber_appointment",
       }));
       const appointmentExternalIds = new Set(
-        (appointmentsByProperty.get(m.property_id) ?? []).map(
-          (appointment) => appointment.external_id,
-        ),
+        scopedAppointments.map((appointment) => appointment.external_id),
       );
       const activePropertyLink = propertyLinks.find(
         (link) =>
