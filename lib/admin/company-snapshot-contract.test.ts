@@ -8,6 +8,7 @@ describe("HQ Overview company snapshot", () => {
   it("does not present the legacy manual scoreboard as company-wide totals", () => {
     expect(commandCenter).toContain("<AdminCompanySnapshot");
     expect(commandCenter).not.toContain("<AdminCeoScoreboard");
+    expect(commandCenter).not.toContain("buildMorningBrief");
     expect(commandCenter).toContain("Manually logged jobs");
     expect(commandCenter).toContain("Not company-wide collections");
   });

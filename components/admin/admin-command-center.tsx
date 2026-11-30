@@ -16,7 +16,6 @@ import {
 } from "@/lib/admin/sales-calculations";
 import { clearAdminSession } from "@/lib/admin/pin";
 import { ensureOsLaunchedDate } from "@/lib/admin/business-timeline";
-import { computeCurrentMissions } from "@/lib/admin/current-mission";
 import { filterOperatingSystemJobs } from "@/lib/admin/growth-journey";
 import {
   EMPTY_LEGACY_BASELINE,
@@ -26,9 +25,6 @@ import { HEADQUARTERS_PURPOSE } from "@/lib/admin/company-philosophy";
 import { ROUTES } from "@/lib/navigation/config";
 import type { HeadquartersSyncResult } from "@/lib/admin/headquarters-profile-client";
 import { PLATFORM_BRAND } from "@/lib/brand/platform";
-import { buildMorningBrief } from "@/lib/concierge/build-morning-brief";
-import { toGoogleReviewsSnapshot } from "@/lib/concierge/rules";
-import { useGoogleReviewsClient } from "@/lib/reviews/use-google-reviews-client";
 import { CursorSpotlightPage } from "@/components/motion/cursor-spotlight";
 import { BootLayer } from "@/components/motion/boot-layer";
 import { BootProvider } from "@/components/motion/boot-provider";
@@ -54,7 +50,6 @@ import { MonthlySalesLedger } from "./monthly-sales-ledger";
 import { RecentClosedJobsTable } from "./recent-closed-jobs-table";
 import { RevenuePeriodFilterBar } from "./revenue-period-filter";
 import { MembershipProductionRevenueSection } from "./membership-production-revenue-section";
-import { MorningBriefSection } from "./morning-brief";
 import { OwnerAttentionQueue } from "./owner-attention-queue";
 import { HqFounderNav } from "./hq-founder-nav";
 import { AmbientStage } from "@/components/craft/ambient-stage";
@@ -81,7 +76,6 @@ export function AdminCommandCenter({
   headquartersSync?: HeadquartersSyncResult | null;
   motionProfile?: MotionProfile;
 }) {
-  const { response: googleReviewsResponse } = useGoogleReviewsClient();
   const [dashboard, setDashboard] = useState<AdminDashboardData | null>(null);
   const [periodFilter, setPeriodFilter] =
     useState<RevenuePeriodFilter>("current_month");
@@ -201,38 +195,7 @@ export function AdminCommandCenter({
     [filteredJobs],
   );
 
-  const operatingContext = useMemo(() => {
-    if (!dashboard) return null;
-    return {
-      closedJobs: dashboard.closedJobs,
-      activeMembers: dashboard.executive.activeMembers,
-      homeCarePlansCreated: dashboard.executive.homeCarePlansCreated,
-      pendingRequests: dashboard.executive.pendingRequests,
-      legacyBaseline,
-      osLaunchedDate: ensureOsLaunchedDate(),
-    };
-  }, [dashboard, legacyBaseline]);
-
-  const missions = useMemo(() => {
-    if (!operatingContext) return [];
-    return computeCurrentMissions(operatingContext);
-  }, [operatingContext]);
-
-  const morningBrief = useMemo(() => {
-    if (!dashboard || !operatingContext) return null;
-
-    return buildMorningBrief({
-      operatingContext,
-      dashboard,
-      googleReviews: toGoogleReviewsSnapshot(
-        googleReviewsResponse?.status,
-        googleReviewsResponse?.data ?? null,
-      ),
-      missions,
-    });
-  }, [dashboard, googleReviewsResponse, missions, operatingContext]);
-
-  if (loading || !dashboard || !morningBrief) {
+  if (loading || !dashboard) {
     return <HeadquartersLoadingShell />;
   }
 
@@ -306,8 +269,6 @@ export function AdminCommandCenter({
                 <AdminCompanySnapshot />
 
                 <OwnerAttentionQueue />
-
-                <MorningBriefSection brief={morningBrief} />
 
                 <AdminSection
                   eyebrow="Membership"
