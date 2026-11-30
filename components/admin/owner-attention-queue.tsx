@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { getOperationalAttentionItems } from "@/lib/admin/owner-attention-display";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GlassCard } from "@/components/craft/glass-card";
 import { getAdminRequestHeaders } from "@/lib/admin/api-client";
@@ -161,11 +162,12 @@ export function OwnerAttentionQueue() {
     };
   }, [load]);
 
-  const visibleItems = useMemo(
-    () => (expanded ? data?.items ?? [] : (data?.items ?? []).slice(0, 8)),
-    [data, expanded],
+  const { summaryItems, allItems } = useMemo(
+    () => getOperationalAttentionItems(data?.items ?? []),
+    [data],
   );
-  const hiddenCount = Math.max(0, (data?.items.length ?? 0) - visibleItems.length);
+  const visibleItems = expanded ? allItems : summaryItems;
+  const hiddenCount = allItems.length - summaryItems.length;
   const verifiedSources =
     data?.sources.filter((source) => source.state === "ready").length ?? 0;
 
@@ -177,16 +179,16 @@ export function OwnerAttentionQueue() {
       <GlassCard tone="default" rim padding="lg" motion="none">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <p className={craftEyebrow}>Owner attention</p>
+            <p className={craftEyebrow}>Operations</p>
             <h2
               id="owner-attention-heading"
               className={`${craftHeading} mt-3 text-2xl sm:text-[1.75rem]`}
             >
-              What needs you now
+              Operational alerts
             </h2>
             <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted">
-              Ranked from real operational records. Unknown sources stay visible
-              as exceptions instead of pretending everything is healthy.
+              A quick look at urgent operational issues. Lead follow-ups stay
+              in Requests and the sales desk.
             </p>
           </div>
           <button
@@ -201,21 +203,6 @@ export function OwnerAttentionQueue() {
 
         {data ? (
           <div className="mt-7 flex flex-wrap gap-2">
-            {data.summary.criticalCount > 0 ? (
-              <span className="rounded-full border border-red-400/30 bg-red-400/[0.08] px-3 py-1.5 text-xs tabular-nums text-red-100">
-                {data.summary.criticalCount} critical
-              </span>
-            ) : null}
-            {data.summary.highCount > 0 ? (
-              <span className="rounded-full border border-amber-300/25 bg-amber-300/[0.07] px-3 py-1.5 text-xs tabular-nums text-amber-100">
-                {data.summary.highCount} next
-              </span>
-            ) : null}
-            {data.summary.normalCount > 0 ? (
-              <span className="rounded-full border border-sky-300/20 bg-sky-300/[0.06] px-3 py-1.5 text-xs tabular-nums text-sky-100">
-                {data.summary.normalCount} build
-              </span>
-            ) : null}
             <span className="rounded-full border border-border/60 px-3 py-1.5 text-xs text-muted">
               {verifiedSources}/{data.sources.length} sources verified
             </span>
@@ -243,16 +230,12 @@ export function OwnerAttentionQueue() {
           </div>
         ) : null}
 
-        {!loading && data && data.items.length === 0 ? (
-          <div className="mt-8 rounded-2xl border border-emerald-300/20 bg-emerald-300/[0.055] p-6">
-            <p className="font-serif text-xl font-light text-emerald-50">
-              Normal operations
-            </p>
-            <p className="mt-2 text-sm leading-relaxed text-emerald-50/70">
-              All {data.sources.length} operational sources answered and no
-              current exception needs owner intervention.
-            </p>
-          </div>
+        {!loading && !error && data && visibleItems.length === 0 ? (
+          <p className="mt-5 text-sm text-muted">
+            {verifiedSources < data.sources.length
+              ? "No urgent alerts from verified sources. Some checks are unavailable."
+              : "No urgent operational alerts."}
+          </p>
         ) : null}
 
         {visibleItems.length > 0 ? (
@@ -263,13 +246,14 @@ export function OwnerAttentionQueue() {
           </div>
         ) : null}
 
-        {data && (hiddenCount > 0 || expanded) ? (
+        {hiddenCount > 0 ? (
           <button
             type="button"
             onClick={() => setExpanded((current) => !current)}
+            aria-expanded={expanded}
             className="mt-6 text-sm text-muted underline decoration-border underline-offset-4 transition-colors hover:text-foreground"
           >
-            {expanded ? "Show top priorities" : `Show ${hiddenCount} more`}
+            {expanded ? "Show urgent alerts only" : `Show other alerts (${hiddenCount})`}
           </button>
         ) : null}
       </GlassCard>
