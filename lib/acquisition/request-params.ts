@@ -4,10 +4,23 @@ import {
   calculateVisitPrice,
   normalizeToSqueegeeKingTier,
 } from "@/lib/membership/tier-config";
-import type { LeadIntakeFormData } from "./types";
+import type { LeadIntakeFormData, ServiceOption } from "./types";
 import { emptyLeadForm } from "./types";
 
+// Only our own service slugs can preselect quote interests. A service click is
+// not a membership tier selection or permission to contact a customer by text.
+const quoteInterestBySlug = new Map<string, ServiceOption>([
+  ["window-cleaning", "Window Cleaning"],
+  ["gutter-cleaning", "Gutter Cleaning"],
+  ["pressure-washing", "Pressure Washing"],
+  ["solar-panel-cleaning", "Solar Panel Cleaning"],
+  ["roof-moss-removal", "Roof Moss Removal & Treatment"],
+  ["window-screen-repair", "Window Screen Rescreening"],
+  ["home-care-memberships", "Full Home Care Membership"],
+]);
+
 export interface RequestUrlParams {
+  service?: ServiceOption;
   membershipTier: SqueegeeKingTierId | null;
   squareFootage: number | null;
 }
@@ -25,6 +38,7 @@ export function parseRequestSearchParams(
   }
 
   return {
+    service: quoteInterestBySlug.get(searchParams.get("service") ?? ""),
     membershipTier: membership
       ? normalizeToSqueegeeKingTier(membership)
       : null,
@@ -37,6 +51,7 @@ export function buildLeadFormFromParams(
 ): LeadIntakeFormData {
   const form: LeadIntakeFormData = {
     ...emptyLeadForm,
+    servicesInterested: params.service ? [params.service] : [],
     squareFootage: params.squareFootage,
     membershipTier: params.membershipTier,
   };
@@ -50,7 +65,7 @@ export function buildLeadFormFromParams(
 
   return {
     ...form,
-    servicesInterested: ["Full Home Care Membership"],
+    servicesInterested: Array.from(new Set<ServiceOption>([...form.servicesInterested, "Full Home Care Membership"])),
     notes: noteLine,
   };
 }

@@ -13,7 +13,7 @@ export interface MembershipProductionSigning {
 export interface MembershipProductionRevenueOverview {
   /** Memberships with a signed agreement whose signed_at falls on today (Pacific Time). */
   membersSignedToday: number;
-  /** Same, current UTC calendar month. */
+  /** Same, current Pacific calendar month to date. */
   membersSignedThisMonth: number;
   /** Non-cancelled members with card on file (Stripe PM or payment setup completed). */
   cardOnFileCount: number;
@@ -23,10 +23,8 @@ export interface MembershipProductionRevenueOverview {
   activeMembershipValue: number;
   /** Sum of yearly value for all on-book members (signed agreement, not cancelled). */
   expectedYearlyMembershipRevenue: number;
-  /** Completed/paid add-on charges from member_addon_transactions. */
-  addonRevenueCollected: number;
-  /** Expected yearly membership revenue + collected add-on revenue (no visit cash double-count). */
-  totalCustomerRevenue: number;
+  /** Confirmed paid checkout add-ons only. Null when the source is unavailable. */
+  addonRevenueCollected: number | null;
   recentSignings: MembershipProductionSigning[];
   source: "supabase" | "unavailable";
 }

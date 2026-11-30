@@ -33,6 +33,7 @@ export interface HeadquartersSyncResult {
   pendingLocalImport?: boolean;
   localDraft?: LegacyBaseline | null;
   needsSchemaSetup?: boolean;
+  readUnavailable?: boolean;
 }
 
 interface HeadquartersProfileApiResponse {
@@ -113,7 +114,6 @@ async function fetchCloudProfile(): Promise<HeadquartersProfileApiResponse> {
       profile: null,
       storage: "none",
       healthy: false,
-      schemaReady: false,
       warning: "Could not reach cloud headquarters profile",
     };
   }
@@ -215,6 +215,16 @@ export async function syncHeadquartersProfile(): Promise<HeadquartersSyncResult>
       needsSchemaSetup: true,
       warning: cloudResponse.warning ?? cloudResponse.error,
     });
+  }
+
+  // A failed read cannot establish that the profile is empty. Never import
+  // device drafts or replace the last session baseline on that evidence.
+  if (!databaseHealthy) {
+    return {
+      baseline: getHeadquartersSessionBaseline(), source: "none",
+      cloudAvailable: false, databaseHealthy: false, readUnavailable: true,
+      warning: "The HQ profile could not be verified. Try again.",
+    };
   }
 
   if (cloud && isHeadquartersInitialized(cloud)) {

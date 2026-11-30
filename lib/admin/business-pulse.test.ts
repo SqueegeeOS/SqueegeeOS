@@ -150,6 +150,10 @@ describe("Business Pulse", () => {
       agreement_id: "agreement-qualified",
       status: "pending_payment",
       annual_rate: 500,
+      recurring_services: [
+        { status: "active", annual_value_cents: 321 },
+        { status: "paused", annual_value_cents: 999 },
+      ],
     };
     const signedWithoutPayment: BusinessPulseMembershipRow = {
       ...ACTIVE_MEMBERSHIP,
@@ -209,13 +213,13 @@ describe("Business Pulse", () => {
       goHighLevelConfigured: false,
     });
 
-    expect(snapshot.metrics.activeArrCents).toBe(50_000);
-    expect(snapshot.metrics.arrAddedCents).toBe(50_000);
+    expect(snapshot.metrics.activeArrCents).toBe(50_321);
+    expect(snapshot.metrics.arrAddedCents).toBe(50_321);
     expect(snapshot.metrics.activeMembers).toBe(1);
     expect(snapshot.metrics.membershipsSold).toBe(1);
     expect(
       snapshot.monthlyRevenue.points.find((point) => point.monthKey === "2026-08"),
-    ).toMatchObject({ arrAddedCents: 50_000, membershipsSold: 1 });
+    ).toMatchObject({ arrAddedCents: 50_321, membershipsSold: 1 });
   });
 
   it("fills every month across all available revenue years and deduplicates jobs", () => {

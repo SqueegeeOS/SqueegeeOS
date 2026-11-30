@@ -56,7 +56,7 @@ export function ServiceDetailPage({ service }: { service: PublicService }) {
 
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
               <Link
-                href="/request"
+                href={`/request?service=${service.slug}`}
                 className="customer-button-primary"
               >
                 Get your free quote

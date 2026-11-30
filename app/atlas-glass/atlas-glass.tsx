@@ -73,7 +73,7 @@ const CARE_OPTIONS = [
   {
     number: "01",
     title: "Window cleaning",
-    detail: "Exterior, interior, and screens arranged around the way you live.",
+    detail: "Interior and exterior window washing, with screens, tracks and sills by request.",
     cadence: "One-time or planned",
     href: "/services/window-cleaning",
     image: "/day/hour-window.jpg",
@@ -259,7 +259,7 @@ export function AtlasGlass() {
 
         <div className={styles.memoryDock} aria-label="HomeAtlas property memory">
           <div className={styles.dockHeading}>
-            <span>Property memory</span><span>Live preview</span>
+            <span>Property memory</span><span>Example home</span>
           </div>
           <div className={styles.memoryGrid}>
             {MEMORIES.map((memory, index) => (
@@ -428,6 +428,12 @@ export function AtlasGlass() {
               <span className={styles.careArrow} aria-hidden="true">↗</span>
             </Link>
           ))}
+        </div>
+
+        <div className={styles.specialtyLinks}>
+          <span>Have something specific in mind?</span>
+          <Link href="/services/roof-moss-removal">Roof moss removal &amp; treatment</Link>
+          <Link href="/services/window-screen-repair">Window screen repair</Link>
         </div>
 
         <ul className={styles.trustStrip} aria-label="SqueegeeKing service promises">

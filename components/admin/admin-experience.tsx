@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { ROUTES } from "@/lib/navigation/config";
 import { useRouter } from "next/navigation";
+import { safeHqReturnPath } from "@/lib/admin/hq-return-path";
 import { AdminCommandCenter } from "@/components/admin/admin-command-center";
 import { AdminPinGate } from "@/components/admin/admin-pin-gate";
 import { FounderOnboarding } from "@/components/admin/founder-onboarding";
@@ -56,16 +59,10 @@ export function AdminExperience() {
 
   const handleUnlock = useCallback(() => {
     const returnTo = new URLSearchParams(window.location.search).get("returnTo");
-    if (returnTo?.startsWith("/") && !returnTo.startsWith("//")) {
-      setUnlocked(true);
-      router.replace(returnTo);
-      return;
-    }
-
-    setUnlocked(true);
     setReady(false);
-    void runCloudSync().finally(() => setReady(true));
-  }, [router, runCloudSync]);
+    setUnlocked(true);
+    if (returnTo) router.replace(safeHqReturnPath(returnTo));
+  }, [router]);
 
   useEffect(() => {
     if (!unlocked) {
@@ -136,6 +133,24 @@ export function AdminExperience() {
 
   if (!unlocked) {
     return <AdminPinGate onUnlock={handleUnlock} />;
+  }
+
+  if (syncResult?.readUnavailable) {
+    return (
+      <AmbientStage className="flex min-h-[100svh] items-center justify-center px-5">
+        <div className="max-w-md text-center">
+          <h1 className="font-serif text-3xl text-foreground">HQ Overview couldn’t load</h1>
+          <p role="status" className="mt-3 text-sm text-muted">Your saved setup hasn’t been changed. Retry the connection or open Today to keep working.</p>
+          <div className="mt-5 flex flex-wrap justify-center gap-3">
+            <button type="button" className={craftPrimaryButton} onClick={() => {
+              setReady(false);
+              void runCloudSync().finally(() => setReady(true));
+            }}>Retry Overview</button>
+            <Link href={ROUTES.hqToday} className="inline-flex min-h-11 items-center rounded-full border border-border/60 px-5 text-sm">Open Today</Link>
+          </div>
+        </div>
+      </AmbientStage>
+    );
   }
 
   if (syncResult?.needsSchemaSetup) {
