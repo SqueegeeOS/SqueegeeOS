@@ -1,5 +1,5 @@
 import "server-only";
-import { summarizeRecordedJobberWork, type HistoricalJobberWorkRow } from "./recorded-jobber-work";
+import { summarizeRecordedJobberHistory, type HistoricalJobberWorkRow } from "./recorded-jobber-work";
 
 import {
   createServerSupabaseClient,
@@ -284,10 +284,12 @@ export async function loadBusinessPulseSnapshot(
     ),
     warnings,
   });
+  const history = complete(historicalJobsResult)
+    ? summarizeRecordedJobberHistory(historicalJobsResult.data as HistoricalJobberWorkRow[])
+    : null;
   return {
     ...snapshot,
-    recordedJobberWork: complete(historicalJobsResult)
-      ? summarizeRecordedJobberWork(historicalJobsResult.data as HistoricalJobberWorkRow[])
-      : null,
+    recordedJobberWork: history?.lifetime ?? null,
+    recordedPlanEras: history?.planEras ?? null,
   };
 }
