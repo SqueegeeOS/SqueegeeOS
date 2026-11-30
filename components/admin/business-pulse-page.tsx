@@ -261,7 +261,8 @@ function MonthlyRevenueSection({
             Growth, month by month.
           </h2>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-white/42">
-            Jobber work marked paid is grouped by scheduled service month, not payment date.
+            Each Jobber job marked paid is counted once, by first scheduled month, not payment date.
+            Recurring visits are not counted separately.
             HomeAtlas ARR uses the signing month of currently qualified plans, not past cash collected.
             {revenue?.earliestRecordedMonth ? ` Jobber history begins in ${monthYearLabel(revenue.earliestRecordedMonth)}.` : ""}
             {revenue?.earliestArrMonth ? ` Qualified ARR history begins in ${monthYearLabel(revenue.earliestArrMonth)}.` : ""}
