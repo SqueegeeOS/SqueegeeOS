@@ -56,7 +56,8 @@ describe("HQ regression recovery contract", () => {
     const numbers = projectFile("components/admin/business-pulse-page.tsx");
     expect(numbers).toContain("Qualified membership ARR");
     expect(numbers).toContain("Qualified membership MRR");
-    expect(numbers).toContain("Revenue + qualified ARR momentum");
+    expect(numbers).toContain("Work marked paid + membership ARR");
+    expect(numbers).toContain("not payment date");
 
     const membershipApi = projectFile("app/api/admin/memberships/route.ts");
     expect(membershipApi).toContain("selectPairedJobberNextVisit");

@@ -29,16 +29,18 @@ describe("post-independence Headquarters defaults", () => {
     expect(attention).toContain("trials: snapshot.trials.filter");
   });
 
-  it("makes sales-to-production compounding the default Growth surface", () => {
+  it("opens live weekly field operations in Growth and keeps planning accessible", () => {
     const route = read("app/hq/growth/page.tsx");
-    const operating = read("components/admin/growth-operating-loop-page.tsx");
+    const brief = read("components/admin/weekly-field-brief-page.tsx");
     const archive = read("app/hq/growth/planning/page.tsx");
 
-    expect(route).toContain("GrowthOperatingLoopPage");
+    expect(route).toContain("WeeklyFieldBriefPage");
     expect(route).not.toContain("GrowthCommandCenterPage");
-    expect(operating).toContain("Sell while Tyler produces. Then do it again.");
-    expect(operating).toContain("Keep Tyler full");
-    expect(operating).toContain("Add capacity before pain");
+    expect(brief).toContain("/api/admin/weekly-brief");
+    expect(brief).toContain("Week ending");
+    expect(brief).toContain("Owner-confirmed tips");
+    expect(brief).toContain("/hq/growth/planning");
+    expect(brief).not.toContain("Independent production");
     expect(archive).toContain("GrowthCommandCenterPage");
   });
 });
