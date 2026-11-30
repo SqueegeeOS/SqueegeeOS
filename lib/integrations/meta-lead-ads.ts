@@ -101,10 +101,27 @@ function noteLines(fields: Map<string, string[]>): string[] {
     .map(([name, values]) => `${name.replaceAll("_", " ")}: ${values.join(", ")}`);
 }
 
+const META_ID_FIELDS = new Set([
+  "id", "leadgen_id", "page_id", "form_id", "campaign_id", "adset_id", "ad_id",
+]);
+
+/** Meta's Page webhook documents integer IDs as well as string IDs. Preserve
+ * the decimal wire value, which can exceed JavaScript's safe integer range. */
+export function parseMetaLeadJson(rawPayload: string): unknown {
+  return JSON.parse(rawPayload, (name, value: unknown, context?: { source?: string }) => {
+    if (typeof value !== "number" || !META_ID_FIELDS.has(name)) return value;
+    const digits = context?.source ?? (Number.isSafeInteger(value) ? String(value) : "");
+    if (!/^[1-9][0-9]{0,119}$/.test(digits)) {
+      throw new Error("invalid_meta_numeric_id");
+    }
+    return digits;
+  });
+}
+
 export function parseMetaLeadWebhookPayload(rawPayload: string): MetaLeadWebhookReference[] | null {
   let payload: unknown;
   try {
-    payload = JSON.parse(rawPayload);
+    payload = parseMetaLeadJson(rawPayload);
   } catch {
     return null;
   }

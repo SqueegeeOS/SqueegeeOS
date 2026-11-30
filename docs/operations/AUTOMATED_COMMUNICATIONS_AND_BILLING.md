@@ -148,6 +148,34 @@ and the `[leads] post-save communication incomplete` server log for failures.
 `ownerSmsAlertSent` in the intake response reports provider acceptance, not
 confirmed handset delivery.
 
+### Facebook lead owner alerts
+
+The existing production callback is
+`https://www.squeegeeking.net/api/integrations/meta/leads`. For an Instant Form
+on the SqueegeeKing Page, Meta's signed `leadgen` webhook creates one lead in HQ
+and attempts one private text to the first phone in production `LEAD_NOTIFY_SMS`.
+Set that value as a Sensitive, server-only environment variable and deploy a
+production build after saving it. No website form setting changes. Owner-only
+mode is default: no Facebook customer acknowledgements or additional founder
+email unless `META_LEAD_ADDITIONAL_NOTIFICATIONS_ENABLED=true` is separately
+approved. Leave this unset or false for owner-only SMS, regardless of global
+website acknowledgement rules.
+
+Use the existing Meta app and verify the Page's `leadgen` subscription and app
+access to the live Instant Forms before treating the connection as live.
+A verified callback or signed test event alone does not prove the Page can
+deliver a real lead. See [Meta: Webhooks for Leads](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/webhooks-for-leadgen/).
+Check the active campaign's destination first: a website form already uses
+website alerts; Messenger inquiries are not Instant Form events.
+
+Run a single authorized test on the correct form using owner-controlled contact
+details. Check the resulting Facebook lead in **HQ → Requests** and match its
+`owner_sms_alert_provider_id` to its signed Twilio callback. Provider acceptance
+does not mean delivery. Verify delivery or the owner's handset before reporting
+the path live. A duplicate provider webhook reuses the saved lead and the
+owner alert claim blocks accepted or in-flight alerts. No historical backfill
+or live customer texts are part of owner-only setup.
+
 ## 5. Kill switches and recovery
 
 - **HQ Communications:** turn off any email or SMS automation rule.
