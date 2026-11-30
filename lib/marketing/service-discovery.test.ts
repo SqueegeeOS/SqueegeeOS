@@ -15,6 +15,21 @@ describe("public service discovery and quote handoff", () => {
     expect(new Set(PUBLIC_SERVICES.map((entry) => entry.metaDescription)).size).toBe(params.length);
   });
 
+  it.each([
+    "window-cleaning",
+    "pressure-washing",
+    "solar-panel-cleaning",
+    "gutter-cleaning",
+    "roof-moss-removal",
+    "window-screen-repair",
+  ])("gives %s customers quote instructions they can complete in Notes", (slug) => {
+    const service = PUBLIC_SERVICES.find((entry) => entry.slug === slug);
+    expect(service?.pricing?.description).toMatch(/\bNotes\b/);
+    const copy = JSON.stringify(service);
+    expect(copy).not.toMatch(/\b(?:upload|attach)\b[^.?!]*\b(?:photo|picture)s?\b/i);
+    expect(copy).not.toMatch(/\b(?:send|include)\b[^.?!]*\b(?:a photo|photos|pictures)\b/i);
+  });
+
   it.each(PUBLIC_SERVICES)("renders $slug with one heading, crawlable links, aligned schema and canonical", async (service) => {
     const path = `/services/${service.slug}`;
     const requestPath = `/request?service=${service.slug}`;
