@@ -16,6 +16,7 @@ export const ROUTES = {
   requests: "/employee/requests",
   settings: "/employee/settings",
   hq: "/hq",
+  hqOverview: "/hq/overview",
   hqAtlas: "/hq/atlas",
   hqOurStory: "/hq/our-story",
   hqCarePlanBuilder: "/hq/care-plan-builder",

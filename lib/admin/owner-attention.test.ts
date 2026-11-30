@@ -6,15 +6,10 @@ import type {
   BillingWorkspaceData,
 } from "@/lib/admin/billing-workspace-types";
 import type { ProductionHealthReport } from "@/lib/admin/production-health-types";
-import {
-  emptyOwnerLeverageMetrics,
-  type OwnerLeverageSnapshot,
-} from "@/lib/admin/owner-leverage";
 import type { CustomerAftercareSnapshot } from "@/lib/aftercare/customer-aftercare";
 import type { JobberTodayData, JobberTodayVisit } from "@/lib/care-operations/jobber-today-types";
 import type { CommunicationsLaunchReadiness } from "@/lib/communications/integration-launch-readiness-core";
 import type { VisitFieldFollowUpView } from "@/lib/field-records/visit-field-record";
-import type { TechnicianReadinessSnapshot } from "@/lib/field-operations/technician-readiness";
 import type {
   TechnicianCapacitySnapshot,
   TechnicianCapacityWeekDemand,
@@ -225,52 +220,6 @@ function healthyAftercare(): CustomerAftercareSnapshot {
   };
 }
 
-function healthyOwnerLeverage(
-  overrides: Partial<OwnerLeverageSnapshot> = {},
-): OwnerLeverageSnapshot {
-  return {
-    generatedAt: NOW.toISOString(),
-    source: "supabase",
-    schemaAvailable: true,
-    period: {
-      businessWeekStart: "2026-08-10",
-      businessWeekEndExclusive: "2026-08-17",
-      today: "2026-08-14",
-    },
-    operators: [],
-    openSessions: [],
-    recentSessions: [],
-    metrics: emptyOwnerLeverageMetrics(),
-    unreviewedCompletedVisits: 0,
-    sources: {
-      fieldReviews: "ready",
-      growthSessions: "ready",
-      signedArrAttribution: "ready",
-      jobberCompletion: "ready",
-    },
-    warnings: [],
-    ...overrides,
-  };
-}
-
-function healthyTechnicianReadiness(
-  overrides: Partial<TechnicianReadinessSnapshot> = {},
-): TechnicianReadinessSnapshot {
-  return {
-    generatedAt: NOW.toISOString(),
-    today: "2026-08-14",
-    schemaAvailable: true,
-    jobberConnected: true,
-    jobberStatus: "connected",
-    jobberDataFresh: true,
-    lastJobberSyncAt: "2026-08-14T17:30:00.000Z",
-    technicians: [],
-    trials: [],
-    warnings: [],
-    ...overrides,
-  };
-}
-
 function healthyCapacityWeek(
   overrides: Partial<TechnicianCapacityWeekDemand> = {},
 ): TechnicianCapacityWeekDemand {
@@ -327,8 +276,6 @@ function baseInput(overrides: Partial<OwnerAttentionInput> = {}): OwnerAttention
     ownerSales: ready(ownerSalesSnapshot()),
     salesRetention: ready(healthySalesRetention()),
     today: ready(healthyToday()),
-    ownerLeverage: ready(healthyOwnerLeverage()),
-    technicianReadiness: ready(healthyTechnicianReadiness()),
     technicianCapacity: ready(healthyTechnicianCapacity()),
     billing: ready(healthyBilling()),
     communications: ready(healthyCommunications()),
@@ -700,103 +647,25 @@ describe("owner attention queue", () => {
     );
   });
 
-  it("surfaces unreviewed field time and stale Growth Sessions", () => {
-    const baseMetrics = emptyOwnerLeverageMetrics();
-    const response = buildOwnerAttentionQueue(
-      baseInput({
-        ownerLeverage: ready(
-          healthyOwnerLeverage({
-            unreviewedCompletedVisits: 2,
-            openSessions: [
-              {
-                id: "growth-session-1",
-                operatorId: "operator-1",
-                operatorSlug: "noah",
-                operatorName: "Noah Thomas",
-                businessDate: "2026-08-13",
-                channel: "door_to_door",
-                status: "open",
-                startedAt: "2026-08-13T23:00:00.000Z",
-                endedAt: null,
-                breakMinutes: 0,
-                notes: null,
-              },
-            ],
-            metrics: {
-              ...baseMetrics,
-              dedicatedGrowthDays: 1,
-              newArrPerDedicatedGrowthDay: 250,
-              growthDayBand: "below_floor",
-            },
-          }),
-        ),
-      }),
+  it("keeps historical reviews and readiness out of daily attention and Today reads", () => {
+    const response = buildOwnerAttentionQueue(baseInput());
+    expect(response.sources.map((source) => source.id)).not.toContain("owner_leverage");
+    expect(response.sources.map((source) => source.id)).not.toContain("technician_readiness");
+    const loader = readFileSync(
+      new URL("./owner-attention-server.ts", import.meta.url),
+      "utf8",
     );
-
-    expect(
-      response.items.find(
-        (item) => item.id === "owner-leverage:unreviewed-visits",
-      ),
-    ).toMatchObject({
-      priority: "high",
-      affectedCount: 2,
-      href: "/hq/today",
-    });
-    expect(
-      response.items.find(
-        (item) => item.id === "owner-leverage:open-session:growth-session-1",
-      ),
-    ).toMatchObject({
-      priority: "critical",
-      actionLabel: "Cancel stale session",
-      href: "/hq/growth",
-    });
-    expect(
-      response.items.find(
-        (item) => item.id === "owner-leverage:growth-day-below-floor",
-      )?.detail,
-    ).toContain("$250 signed ARR");
-  });
-
-  it("routes failed independent-day evidence into owner attention", () => {
-    const response = buildOwnerAttentionQueue(
-      baseInput({
-        technicianReadiness: ready(
-          healthyTechnicianReadiness({
-            trials: [
-              {
-                id: "trial-1",
-                jobberUserId: "jarad-jobber-id",
-                displayName: "Jarad",
-                trialDate: "2026-08-13",
-                status: "planned",
-                planNote: null,
-                plannedBy: "HomeAtlas HQ",
-                plannedAt: "2026-08-12T18:00:00.000Z",
-                cancelledAt: null,
-                cancelledBy: null,
-                cancellationReason: null,
-                outcome: "did_not_verify",
-                scheduledStops: 4,
-                completedStops: 4,
-                reviewedStops: 4,
-                qualifyingIndependentStops: 3,
-              },
-            ],
-          }),
-        ),
-      }),
+    expect(loader).not.toMatch(/loadOwnerLeverageSnapshot|loadTechnicianReadinessSnapshot/);
+    const todayLoader = readFileSync(
+      new URL("../care-operations/jobber-today.ts", import.meta.url),
+      "utf8",
     );
-
-    expect(
-      response.items.find(
-        (item) => item.id === "technician-readiness:trial:trial-1",
-      ),
-    ).toMatchObject({
-      priority: "critical",
-      href: "/hq/technicians",
-      actionLabel: "Open readiness file",
-    });
+    expect(todayLoader).not.toContain("loadFieldIndependenceReviews");
+    const todayPage = readFileSync(
+      new URL("../../components/admin/today-workspace-page.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(todayPage).not.toMatch(/FieldIndependenceReviewPanel|buyback|independence milestone/i);
   });
 
   it("routes exact technician overload and unassigned work into owner attention", () => {
@@ -847,17 +716,18 @@ describe("owner attention queue", () => {
       ),
     ).toMatchObject({
       priority: "critical",
-      href: "/hq/technicians",
-      actionLabel: "Resolve field capacity",
+      href: "/hq/dispatch",
+      actionLabel: "Review dispatch",
     });
     expect(
       response.items.find(
         (item) => item.id === "technician-capacity:unassigned:2026-08-10",
       ),
-    ).toMatchObject({ priority: "high", affectedCount: 1 });
+    ).toMatchObject({ priority: "high", affectedCount: 1, href: "/hq/dispatch" });
+    expect(JSON.stringify(response.items)).not.toContain("Jarad");
   });
 
-  it("asks for explicit plans instead of treating undeclared hours as open", () => {
+  it("does not turn old undeclared capacity plans into daily alerts", () => {
     const capacity = healthyTechnicianCapacity();
     const response = buildOwnerAttentionQueue(
       baseInput({
@@ -894,7 +764,8 @@ describe("owner attention queue", () => {
       response.items.find(
         (item) => item.id === "technician-capacity:missing-plans",
       ),
-    ).toMatchObject({ priority: "normal", affectedCount: 1 });
+    ).toBeUndefined();
+    expect(JSON.stringify(response.items)).not.toContain("Jarad");
   });
 
   it("surfaces referral rewards and old pending referral leads", () => {

@@ -183,7 +183,7 @@ export function WeeklyFieldBriefPage() {
         <p className={`mt-4 text-xs ${mirrorStale?"text-warning":"text-muted"}`}>Jobber mirror {report.jobberObservedAt?stamped.format(new Date(report.jobberObservedAt)):"timestamp unavailable"}{mirrorStale?" · payment and job values may be behind":""}. Values are omitted when visit pricing can’t be separated safely.</p>
       </>}
       <nav aria-label="More HQ views" className="mt-5 flex flex-wrap gap-4 text-sm text-accent">
-        <Link className="underline" href="/hq/growth/planning">Growth planning</Link>
+        <Link className="underline" href="/hq/growth/planning">Membership calculator</Link>
         <Link className="underline" href="/hq/business-pulse">Business numbers</Link>
         <Link className="underline" href="/hq/technician-history">Job & photo evidence</Link>
       </nav>

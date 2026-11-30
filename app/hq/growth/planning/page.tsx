@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { GrowthCommandCenterPage } from "@/components/admin/growth-command-center-page";
 
 export const metadata: Metadata = {
-  title: "Growth Planning Lab | Headquarters | SqueegeeKing",
+  title: "Membership Calculator | HomeAtlas HQ",
   description:
-    "Detailed ARR scenarios, historical owner-buyback planning, and advanced growth experiments.",
+    "Private calculator for the annual value of new memberships.",
   robots: { index: false, follow: false },
 };
 

@@ -1,7 +1,6 @@
 import "server-only";
 
 import { loadBillingWorkspace } from "@/lib/admin/billing-workspace-server";
-import { loadOwnerLeverageSnapshot } from "@/lib/admin/owner-leverage-server";
 import { loadCustomerAftercareSnapshot } from "@/lib/aftercare/customer-aftercare-server";
 import {
   buildOwnerAttentionQueue,
@@ -11,10 +10,7 @@ import {
 import { runProductionHealthReport } from "@/lib/admin/production-health-server";
 import { loadJobberTodayBoard } from "@/lib/care-operations/jobber-today";
 import { loadCommunicationsLaunchReadiness } from "@/lib/communications/integration-launch-readiness";
-import { loadTechnicianReadinessSnapshot } from "@/lib/field-operations/technician-readiness-server";
 import { loadTechnicianCapacitySnapshot } from "@/lib/field-operations/technician-capacity-server";
-import { HOMEATLAS_TECHNICIAN_PREFIX } from "@/lib/field-operations/field-access";
-import { TYLER_GERMANY_TECHNICIAN_ID } from "@/lib/field-operations/technician-profile";
 import { isSupabaseConfigured } from "@/lib/persistence/supabase/client";
 import { loadReferralAttentionSnapshot } from "@/lib/referrals/attention-server";
 import { loadSalesRetentionAttentionSnapshot } from "@/lib/sales/attribution-lifecycle-server";
@@ -40,8 +36,6 @@ export async function loadOwnerAttentionQueue(
     ownerSales,
     salesRetention,
     today,
-    ownerLeverage,
-    technicianReadiness,
     technicianCapacity,
     billing,
     communications,
@@ -71,44 +65,9 @@ export async function loadOwnerAttentionQueue(
       load: () => loadJobberTodayBoard(reference),
     }),
     captureSource({
-      id: "owner_leverage",
-      unavailableDetail:
-        "Atlas could not verify independent production and Growth Hours. Apply migration 061 before trusting the production-to-growth ledger.",
-      load: async () => {
-        const snapshot = await loadOwnerLeverageSnapshot(reference);
-        if (!snapshot.schemaAvailable) {
-          throw new Error(snapshot.warnings[0] ?? "Owner leverage is unavailable.");
-        }
-        return snapshot;
-      },
-    }),
-    captureSource({
-      id: "technician_readiness",
-      unavailableDetail:
-        "Atlas could not verify technician training and quality evidence. Apply migrations 061 and 062 before using the historical readiness ledger.",
-      load: async () => {
-        const snapshot = await loadTechnicianReadinessSnapshot(reference);
-        if (!snapshot.schemaAvailable) {
-          throw new Error(
-            snapshot.warnings[0] ?? "Technician readiness is unavailable.",
-          );
-        }
-        const tylerIdentity = `${HOMEATLAS_TECHNICIAN_PREFIX}${TYLER_GERMANY_TECHNICIAN_ID}`;
-        return {
-          ...snapshot,
-          technicians: snapshot.technicians.filter(
-            (technician) => technician.jobberUserId !== tylerIdentity,
-          ),
-          trials: snapshot.trials.filter(
-            (trial) => trial.jobberUserId !== tylerIdentity,
-          ),
-        };
-      },
-    }),
-    captureSource({
       id: "technician_capacity",
       unavailableDetail:
-        "Atlas could not verify the four-week field capacity runway. Apply migration 063 and restore fresh Jobber schedule evidence before trusting open hours.",
+        "Upcoming assignments and declared capacity could not be verified.",
       load: async () => {
         const snapshot = await loadTechnicianCapacitySnapshot(reference);
         if (!snapshot.schemaAvailable) {
@@ -156,8 +115,6 @@ export async function loadOwnerAttentionQueue(
     ownerSales,
     salesRetention,
     today,
-    ownerLeverage,
-    technicianReadiness,
     technicianCapacity,
     billing,
     communications,
