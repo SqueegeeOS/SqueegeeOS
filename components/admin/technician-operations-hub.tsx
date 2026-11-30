@@ -69,6 +69,11 @@ export function TechnicianOperationsHub() {
   if (!unlocked) return <AdminPinGate onUnlock={() => setUnlocked(true)} />;
 
   const activity = !error ? profile?.activity : null;
+  const sourceWarnings = activity ? profile?.warnings ?? [] : [];
+  const assignmentsAvailable = !sourceWarnings.some(warning=>warning.startsWith("Assignments data"));
+  const closeoutsAvailable = !sourceWarnings.some(warning=>warning.startsWith("Closeouts data"));
+  const timeAvailable = !sourceWarnings.some(warning=>/^(Legacy job clock|Native job clock|Owner-entered time|Owner time adjustments|Owner adjustment reversals) /.test(warning));
+  const partialActivity = !assignmentsAvailable || !closeoutsAvailable || !timeAvailable;
   const activityLinks = [
     { label:"Tyler’s profile", description:"Job time, activity and access", href:`/hq/technicians/${TYLER_GERMANY_TECHNICIAN_ID}` },
     { label:"Weekly field briefs", description:"Jobs, time, job value and tips", href:"/hq/growth" },
@@ -93,11 +98,12 @@ export function TechnicianOperationsHub() {
           </div>
         </header>
         {error && <p role="alert" className="mt-4 rounded-2xl border border-warning/25 bg-warning/10 p-4 text-sm text-warning">{error}</p>}
+        {partialActivity && <p role="status" className="mt-4 text-sm text-warning">Some activity is unavailable. Missing values are shown as dashes.</p>}
         <section aria-label="Today’s field activity" className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Metric label="Assigned today" value={activity?String(activity.todayAssignments):"—"} detail="Today’s route in Pacific time"/>
-          <Metric label="Closeouts saved" value={activity?String(activity.todayCloseouts):"—"} detail="Job closeouts recorded today"/>
-          <Metric label="Time recorded" value={activity?hours(activity.todayRecordedMinutes):"—"} detail="Closed clocks and owner-entered time"/>
-          <Metric label="Pending Jobber sync" value={activity?String(activity.pendingSyncJobs):"—"} detail="Same-day jobs not yet matched"/>
+          <Metric label="Assigned today" value={activity&&assignmentsAvailable?String(activity.todayAssignments):"—"} detail="Today’s route in Pacific time"/>
+          <Metric label="Closeouts saved" value={activity&&closeoutsAvailable?String(activity.todayCloseouts):"—"} detail="Job closeouts recorded today"/>
+          <Metric label="Time recorded" value={activity&&timeAvailable?hours(activity.todayRecordedMinutes):"—"} detail="Closed clocks and owner-entered time"/>
+          <Metric label="Pending Jobber sync" value={activity&&assignmentsAvailable?String(activity.pendingSyncJobs):"—"} detail="Same-day jobs not yet matched"/>
         </section>
         <section aria-label="Technician tools" className="mt-5 grid gap-3 sm:grid-cols-2">
           {activityLinks.map(link=><Link key={link.href} href={link.href} className="rounded-2xl border border-foreground/10 bg-surface-elevated p-4 transition hover:border-accent/40 sm:p-5">

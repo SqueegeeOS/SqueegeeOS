@@ -43,7 +43,7 @@ function MembershipCalculator() {
       <section className="mt-7 max-w-3xl rounded-[2rem] border border-emerald-400/20 bg-[#102723] p-5 text-[#f6f6eb] sm:p-8">
         <Link className="inline-block min-h-10 py-2 text-xs font-semibold text-emerald-200 underline" href="/hq/growth">← Weekly field briefs</Link>
         <h1 className="font-serif text-4xl tracking-tight sm:text-5xl">Membership calculator</h1>
-        <p className="mt-3 text-sm leading-relaxed text-emerald-100/80">See how many new plans, at what average value, would add to the recurring book over the next 12 months.</p>
+        <p className="mt-3 text-sm leading-relaxed text-emerald-100/80">Estimate how much recurring annual value new memberships could add over the next 12 months.</p>
       </section>
       <div className="mt-4 grid max-w-3xl gap-3 sm:grid-cols-2">
         <div className="rounded-2xl border border-foreground/10 bg-surface-elevated p-5">
