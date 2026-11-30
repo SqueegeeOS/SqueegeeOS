@@ -299,6 +299,7 @@ function JobberVisitCard({
   now,
   fieldRecordStatusAvailable,
   fieldEventStatusAvailable,
+  jobClockStatusAvailable,
   onFieldRecordSaved,
 }: {
   visit: JobberTodayVisit;
@@ -306,6 +307,7 @@ function JobberVisitCard({
   now: Date;
   fieldRecordStatusAvailable: boolean;
   fieldEventStatusAvailable: boolean;
+  jobClockStatusAvailable: boolean;
   onFieldRecordSaved: () => void;
 }) {
   const propertyId = visit.homeAtlasPropertyId;
@@ -316,10 +318,8 @@ function JobberVisitCard({
   const fieldStageProgress = technicianVisitStageProgress(
     visit.homeAtlasFieldStage,
   );
-  const clockDuration = technicianJobClockElapsedSeconds(
-    visit.homeAtlasJobClock,
-    now,
-  );
+  const jobClock = visit.homeAtlasJobClock;
+  const clockDuration = technicianJobClockElapsedSeconds(jobClock, now);
   const moment = classifyJobberTodayVisit(visit, now);
   const style = MOMENT_STYLES[moment];
   const service = visit.title?.trim() || "Scheduled Jobber visit";
@@ -503,16 +503,26 @@ function JobberVisitCard({
                 Actual job time
               </p>
               <p className="mt-1 text-xs text-muted">
-                {visit.homeAtlasJobClock.state === "running"
-                  ? "Clock running now"
-                  : visit.homeAtlasJobClock.state === "finished"
-                    ? `Saved by ${visit.homeAtlasJobClock.finishedByDisplayName ?? "field team"}`
-                    : "Technician has not clocked in"}
+                {!jobClockStatusAvailable
+                  ? "Clock status unavailable. Refresh view to try again."
+                  : jobClock.endedAt
+                    ? `Clocked in ${jobClock.startedAt ? formatTime(jobClock.startedAt, timezone) : "at an unrecorded time"} · Clocked out ${formatTime(jobClock.endedAt, timezone)} Pacific`
+                    : jobClock.startedAt
+                      ? `Clocked in ${formatTime(jobClock.startedAt, timezone)} Pacific · Still open at last check`
+                      : "No clock-in recorded at last check"}
               </p>
+              {jobClockStatusAvailable ? (
+                <p className="mt-1 text-[11px] text-muted">
+                  Checked {formatSyncTime(now.toISOString(), timezone)} Pacific
+                  {jobClock.finishedByDisplayName ? ` · Saved by ${jobClock.finishedByDisplayName}` : ""}
+                </p>
+              ) : null}
             </div>
-            <span className="rounded-full border border-border px-3 py-1.5 text-sm font-medium tabular-nums text-foreground">
-              {formatJobDuration(clockDuration)}
-            </span>
+            {jobClockStatusAvailable ? (
+              <span className="shrink-0 rounded-full border border-border px-3 py-1.5 text-sm font-medium tabular-nums text-foreground">
+                {formatJobDuration(clockDuration)}
+              </span>
+            ) : null}
           </div>
         ) : null}
 
@@ -1239,6 +1249,7 @@ function TodayWorkspaceContent({
                   now={now}
                   fieldRecordStatusAvailable={data.fieldRecordStatusAvailable}
                   fieldEventStatusAvailable={data.fieldEventStatusAvailable}
+                  jobClockStatusAvailable={data.jobClockStatusAvailable}
                   onFieldRecordSaved={() => void load()}
                 />
               ))}
