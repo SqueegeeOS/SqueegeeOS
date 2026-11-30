@@ -41,7 +41,7 @@ function PlanEraCard({
         {work.jobCount.toLocaleString("en-US")} completed {work.jobCount === 1 ? "job" : "jobs"}
         {work.markedPaidCents === null
           ? " · Paid status unavailable"
-          : ` · ${formatCents(work.markedPaidCents)} marked paid`}
+          : ` · ${formatCents(work.markedPaidCents)} marked paid in Jobber`}
       </p>}
     </div>
   );
@@ -86,28 +86,42 @@ export function AdminCompanySnapshot() {
   const launch = new Date(eras?.launchedAt ?? CUSTOMER_PLANS_LAUNCHED_AT);
   const launchDate = sinceDate.format(launch);
   const beforeEnd = sinceDate.format(new Date(launch.getTime() - 1));
-  const firstDate = history ? sinceDate.format(new Date(history.firstServiceAt)) : null;
+  const housecall = data?.reviewedHousecallWork;
+  const olderWorkCents = housecall?.amountCents ?? 0;
+  const olderJobCount = housecall?.jobCount ?? 0;
+  const firstDate = history ? sinceDate.format(new Date(
+    olderJobCount && housecall
+      ? Math.min(Date.parse(housecall.firstServiceAt), Date.parse(history.firstServiceAt))
+      : history.firstServiceAt,
+  )) : null;
+  const before = eras ? {
+    ...eras.before,
+    amountCents: eras.before.amountCents + olderWorkCents,
+    jobCount: eras.before.jobCount + olderJobCount,
+  } : undefined;
   return (
     <section aria-labelledby="company-snapshot" className="relative isolate overflow-hidden rounded-[2rem] border border-emerald-400/20 bg-[#102723] p-5 text-[#f6f6eb] sm:p-8">
       <div aria-hidden className="pointer-events-none absolute -right-20 -top-24 -z-10 size-96 rounded-full border border-emerald-200/20 shadow-[0_0_0_24px_rgba(110,231,183,.04),0_0_0_52px_rgba(110,231,183,.04),0_0_0_88px_rgba(110,231,183,.025)]"/>
       <p className="text-[10px] font-semibold uppercase tracking-[0.23em] text-[#e9dbb5]">Squeegee OS · Est. 2023</p>
       <h1 id="company-snapshot" className="mt-2 font-serif text-2xl sm:text-3xl">What we’ve built</h1>
       <p className="mt-3 break-words font-serif text-[clamp(2.25rem,12vw,3rem)] leading-none tracking-tight sm:text-7xl lg:text-8xl" aria-live="polite">
-        {loading ? "…" : history ? formatCents(history.amountCents) : "Unavailable"}
+        {loading ? "…" : history ? formatCents(history.amountCents + olderWorkCents) : "Unavailable"}
       </p>
       <p className="mt-3 text-sm text-emerald-100/85">
-        {history ? `Recorded completed work · ${history.jobCount.toLocaleString("en-US")} priced Jobber jobs` : "Completed work recorded in Jobber."}
+        {history ? `Recorded completed work · ${(history.jobCount + olderJobCount).toLocaleString("en-US")} priced jobs` : "Recorded completed work."}
       </p>
       <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        <PlanEraCard title="Before service plans" dates={firstDate ? `${firstDate} – ${beforeEnd}` : `Through ${beforeEnd}`} work={eras?.before} loading={loading} />
+        <PlanEraCard title="Before service plans" dates={firstDate ? `${firstDate} – ${beforeEnd}` : `Through ${beforeEnd}`} work={before} loading={loading} />
         <PlanEraCard title="Since service plans began" dates={`${launchDate} – present`} work={eras?.after} loading={loading} />
       </div>
       <details className="mt-4 text-xs leading-relaxed text-emerald-100/80">
         <summary className="w-fit cursor-pointer font-medium decoration-emerald-100/60 underline-offset-4 hover:underline">What’s included</summary>
-        <p className="mt-2 max-w-xl">SqueegeeKing started in 2023. The first confirmed customer plan was signed {launchDate}.{firstDate ? ` The priced Jobber history shown starts ${firstDate}.` : ""} Earlier Housecall Pro revenue isn’t included yet.</p>
-        <p className="mt-1 max-w-xl">Counts fully completed one-time jobs by their final scheduled service date. Plan charges and older manual records aren’t included. Marked paid reflects Jobber invoice status, not cash deposits.</p>
+        <p className="mt-2 max-w-xl">SqueegeeKing started in 2023. The first confirmed customer plan was signed {launchDate}.</p>
+        {olderJobCount > 0 && <p className="mt-1 max-w-xl">Includes {formatCents(olderWorkCents)} across {olderJobCount} completed Housecall Pro jobs not found in Jobber. Some early jobs have no scheduled date; those use the recorded creation year.</p>}
+        {housecall?.overlapReviewNeeded && <p className="mt-1 max-w-xl">Some Housecall Pro work is held out while possible Jobber overlap is reviewed.</p>}
+        <p className="mt-1 max-w-xl">Jobber counts fully completed one-time jobs by their final scheduled service date. Recurring plan charges and unverified work are excluded. Marked paid is Jobber invoice status, not cash deposits.</p>
       </details>
-      <p className="mt-3 text-xs text-emerald-100/75">Jobber records only. Earlier Housecall Pro revenue still missing.</p>
+      <p className="mt-3 text-xs text-emerald-100/75">{olderJobCount ? "Housecall Pro + Jobber records. Some early history may still be missing." : "Recorded work only. Earlier history may be incomplete."}</p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Link href="/hq/business-pulse" className="inline-flex min-h-11 items-center rounded-full bg-[#e9dbb5] px-4 text-sm font-semibold text-[#142522] hover:bg-[#f3e8cb]">Open Numbers <span aria-hidden className="ml-2">→</span></Link>
         {!loading && <p role="status" className={`text-xs ${stale ? "text-amber-200" : "text-emerald-100/70"}`}>
