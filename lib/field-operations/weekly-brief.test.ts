@@ -40,6 +40,43 @@ describe("weekly field brief",()=>{
     expect(data).toMatchObject({valueCents:111000,paidStatusCents:91000,tipCents:16000,baseCents:22200,matchedJobs:2,valuePerHourCents:8426});
     expect(data.rows.find(r=>r.id==="c")).toMatchObject({timeState:"review",valuePerHourCents:null});
   });
+  it("includes confirmed tips and owner-estimated time for the same jobs in the weekly hourly estimate",()=>{
+    const data = calculateWeeklyBrief([
+      row("a",31000,{tipCents:4000}),
+      row("b",60000,{tipCents:10000}),
+      row("c",20000,{tipCents:2000,technicianTipCents:10000}),
+    ],[span("a","15:00:00","18:08:19"),span("b","07:00:00","14:40:00")],[
+      {job:"c",day:"2026-11-22",minutes:120},
+    ]);
+    expect(data).toMatchObject({
+      baseCents:22200,tipCents:16000,
+      hourlyWithTips:{rateCents:2983,matchedJobs:3,matchedSeconds:46099,includesOwnerEstimate:true},
+    });
+  });
+  it("excludes both pay and time for pending, unpriced, open or short jobs; confirmed zero qualifies",()=>{
+    const data = calculateWeeklyBrief([
+      row("zero",30000,{tipCents:0,technicianTipCents:2000}),
+      row("pending",60000,{technicianTipCents:10000}),
+      row("unpriced",0,{valueCents:null,tipCents:2500}),
+      row("open",20000,{tipCents:2000}),
+      row("short",10000,{tipCents:2000}),
+    ],[
+      span("zero","15:00:00","17:00:00"),span("pending","17:00:00","20:00:00"),
+      span("open","20:30:00",null),span("short","20:00:00","20:00:30"),
+      span(null,"20:01:00","20:10:00"),
+    ],[
+      {job:"unpriced",day:"2026-11-22",minutes:60},
+    ]);
+    expect(data.hourlyWithTips).toEqual({rateCents:3000,matchedJobs:1,matchedSeconds:7200,includesOwnerEstimate:false});
+    expect(data.fieldJobs).toBe(5);
+  });
+  it("distinguishes an actual zero measured rate from unavailable coverage",()=>{
+    const time=[span("a","15:00:00","16:00:00")];
+    expect(calculateWeeklyBrief([row("a",0,{tipCents:0})],time,[]).hourlyWithTips)
+      .toEqual({rateCents:0,matchedJobs:1,matchedSeconds:3600,includesOwnerEstimate:false});
+    expect(calculateWeeklyBrief([row("a",0,{technicianTipCents:0})],time,[]).hourlyWithTips)
+      .toEqual({rateCents:null,matchedJobs:0,matchedSeconds:0,includesOwnerEstimate:false});
+  });
   it("unions repeated and overlapping time without double-crediting rate calculations",()=>{
     const original = span("a","15:00:00","16:00:00");
     const data = calculateWeeklyBrief([row("a",10000),row("b",20000)],[
@@ -54,8 +91,8 @@ describe("weekly field brief",()=>{
     expect(data.rows[0].timeState).toBe("open");
   });
   it("does not apply the new commission retroactively",()=>{
-    expect(calculateWeeklyBrief([row("a",30000,{date:"2026-11-21"})],[],[{job:"a",day:"2026-11-21",minutes:60}]))
-      .toMatchObject({baseCents:null,valuePerHourCents:30000});
+    expect(calculateWeeklyBrief([row("a",30000,{date:"2026-11-21",tipCents:4000})],[],[{job:"a",day:"2026-11-21",minutes:60}]))
+      .toMatchObject({baseCents:null,valuePerHourCents:30000,hourlyWithTips:{rateCents:null,matchedJobs:0}});
   });
 });
 

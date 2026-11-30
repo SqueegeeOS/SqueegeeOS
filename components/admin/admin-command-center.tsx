@@ -30,14 +30,7 @@ import { BootLayer } from "@/components/motion/boot-layer";
 import { BootProvider } from "@/components/motion/boot-provider";
 import { HeadquartersLoadingShell } from "@/components/motion/shimmer-block";
 import { LuxuryButton } from "@/components/motion/status-pulse";
-import {
-  HeadlineReveal,
-  LineReveal,
-} from "@/components/motion/typography-reveal";
-import {
-  headquartersWelcomeLine,
-  type MotionProfile,
-} from "@/lib/motion/boot-sequence";
+import type { MotionProfile } from "@/lib/motion/boot-sequence";
 import {
   HeadquartersCloudStatus,
   HeadquartersStatusCard,
@@ -53,7 +46,7 @@ import { MembershipProductionRevenueSection } from "./membership-production-reve
 import { OwnerAttentionQueue } from "./owner-attention-queue";
 import { HqFounderNav } from "./hq-founder-nav";
 import { AmbientStage } from "@/components/craft/ambient-stage";
-import { craftEyebrow, craftPrimaryButton } from "@/lib/craft/tokens";
+import { craftPrimaryButton } from "@/lib/craft/tokens";
 
 const QUICK_ACTIONS = [
   { label: "New Presentation", href: ROUTES.newPresentation, primary: true },
@@ -234,40 +227,19 @@ export function AdminCommandCenter({
       <CursorSpotlightPage intensity="whisper">
         <AmbientStage>
           <div className="relative min-h-[100svh] overflow-x-hidden pb-24">
-          <div className="relative mx-auto max-w-6xl px-5 py-14 sm:px-8 sm:py-16 lg:px-10">
+          <div className="relative mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-7">
             <BootLayer layer="navigation" subtle>
-              <header className="flex flex-col gap-8 border-b border-border/15 pb-12 lg:flex-row lg:items-end lg:justify-between">
-                <div>
-                  <p className={craftEyebrow}>
-                    Headquarters
-                  </p>
-                  <HeadlineReveal
-                    as="h1"
-                    mode="line"
-                    text={headquartersWelcomeLine()}
-                    className="mt-3 font-serif text-4xl font-light leading-[1.08] tracking-[-0.02em] text-foreground sm:text-5xl"
-                    delay={motionProfile === "full" ? 0.1 : 0}
-                  />
-                  <LineReveal
-                    className="mt-4 max-w-xl text-base leading-relaxed text-muted"
-                    delay={motionProfile === "full" ? 0.22 : 0}
-                  >
-                    Review today&apos;s homes, members, and open work.
-                  </LineReveal>
-                </div>
-                {topBar}
-              </header>
-              <div className="mt-8">
+              <div>
                 <HqFounderNav
                   newCount={dashboard.executive.pendingRequests}
                 />
               </div>
             </BootLayer>
 
-            <div className="mt-14 xl:grid xl:grid-cols-[minmax(0,1fr)_17rem] xl:items-start xl:gap-16">
+            <div className="mt-6"><AdminCompanySnapshot /></div>
+            <div className="mt-4">{topBar}</div>
+            <div className="mt-10 xl:grid xl:grid-cols-[minmax(0,1fr)_17rem] xl:items-start xl:gap-16">
               <div className="space-y-16">
-                <AdminCompanySnapshot />
-
                 <OwnerAttentionQueue />
 
                 <AdminSection

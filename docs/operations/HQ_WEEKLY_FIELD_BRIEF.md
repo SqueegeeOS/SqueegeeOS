@@ -13,6 +13,13 @@ corrections do not overwrite clock evidence. Tips are totals received by Tyler
 for the specific closeout and are never applied to an invoice or payroll.
 Do not infer double pay, bank receipts or prior weeks' commission from the brief.
 
+**Tyler hourly incl. tips** divides modeled 20% base plus owner-confirmed tips
+by the hours of those same jobs. A job counts only if it has a priced base, a
+reliable closed punch or accepted owner estimate, and a confirmed tip amount.
+Confirmed $0 qualifies, but pending or missing tips do not. The card shows how
+many jobs and hours the estimate covers; it is not verified payroll and does not
+assume double pay.
+
 Deploy the additive weekly brief tips migration before enabling tip writes.
 The authenticated founder can add or replace a confirmed job tip in Growth.
 An authorized chat operator may record the same total on the exact verified
