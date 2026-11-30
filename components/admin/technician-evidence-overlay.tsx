@@ -471,7 +471,7 @@ export function TechnicianEvidenceOverlay({ technicianId }: { technicianId: stri
                     <div className="mt-4 space-y-2">
                       {profile.ownerTimeAdjustments.slice(0, 24).map((entry) => (
                         <div key={entry.id} className="rounded-xl border border-foreground/10 p-3 text-xs">
-                          <p>{entry.work_date} · {formatHours(entry.duration_minutes)} · {entry.resolved_clock_id ? "Owner estimate; open clock administratively resolved" : "Owner-added duration; clock times unspecified"}</p>
+                          <p>{entry.work_date} · {formatHours(entry.duration_minutes)} · {entry.resolved_clock_id ? "Owner estimate; original punch preserved" : "Owner-added duration; clock times unspecified"}</p>
                           <p className="mt-1 text-muted">{entry.note}</p>
                           <p className="mt-1 text-muted">Recorded by {entry.entered_by}</p>
                         </div>

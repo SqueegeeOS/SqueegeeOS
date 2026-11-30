@@ -9,6 +9,7 @@ import { StatusNotice } from "@/components/craft/status-notice";
 import { TechnicianUpcoming } from "@/components/field/technician-upcoming";
 import { JobCustomerContact } from "@/components/field/job-customer-contact";
 import { TechnicianJobAddons } from "@/components/field/technician-job-addons";
+import { TechnicianJobTipEditor } from "@/components/field/technician-job-tip";
 import { JobValue } from "@/components/field/job-value";
 import { fieldJobTarget } from "@/lib/field-operations/field-job-target";
 import { jobDirectionsHref } from "@/lib/care-operations/jobber-visit-address";
@@ -684,6 +685,10 @@ function TechnicianVisitCard({
               </div>
             )}
           </section>
+        ) : null}
+
+        {technicianSession && fieldAssignmentId && fieldRecordStatusAvailable && visit.homeAtlasFieldRecordCount > 0 ? (
+          <TechnicianJobTipEditor key={fieldAssignmentId} assignmentId={fieldAssignmentId} />
         ) : null}
 
         {technicianSession && fieldAssignmentId ? (

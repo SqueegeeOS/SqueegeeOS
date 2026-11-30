@@ -16,6 +16,7 @@ type Closeout = { id: string; field_record_id: string; assignment_id: string; vi
 type Assignment = { id: string; external_visit_id: string; projection_id: string | null; live_client_name: string | null; live_service_title: string | null };
 type Projection = { id: string; connection_id: string; external_job_id: string | null; external_visit_id: string; job_number: number | null; job_type: string | null; job_total_cents: number | null; is_complete: boolean; visit_invoice_status: string | null; title: string | null; client_name: string | null };
 type Tip = { closeout_id: string; amount_cents: number; updated_at: string };
+type TechnicianTip = { closeout_id: string; amount_cents: number };
 
 const CLOCK = "homeatlas_technician_job_clocks";
 const MANUAL = "homeatlas_technician_manual_time_entries";
@@ -24,6 +25,7 @@ const CLOSEOUT = "homeatlas_technician_job_closeouts";
 const ASSIGN = "homeatlas_technician_visit_assignments";
 const PROJECTION = "jobber_visit_projections";
 const TIPS = "homeatlas_weekly_brief_tips";
+const TECHNICIAN_TIPS = "homeatlas_technician_job_tip_reports";
 const LEGACY = "technician_job_time_entries";
 const legacyIdentity = HOMEATLAS_TECHNICIAN_PREFIX + tech;
 const projectionFields = "id,connection_id,external_job_id,external_visit_id,job_number,job_type,job_total_cents,is_complete,visit_invoice_status,title,client_name";
@@ -75,13 +77,14 @@ export async function loadWeeklyBrief(requested: string | null, now = new Date()
   const firstWeek = rosterWeek < latestWeek ? rosterWeek : latestWeek;
   if (week < firstWeek) return null;
 
-  const [manualVoids, ownerVoids, ownerClocks, legacyAssignments, photos, tips] = await Promise.all([
+  const [manualVoids, ownerVoids, ownerClocks, legacyAssignments, photos, tips, technicianTips] = await Promise.all([
     batched(manual.map(m=>m.id), ids => paged<{time_entry_id:string}>((lo,hi) => db.from("homeatlas_technician_manual_time_voids").select("time_entry_id").in("time_entry_id",ids).order("time_entry_id").range(lo,hi))),
     batched(owner.map(m=>m.id), ids => paged<{adjustment_id:string}>((lo,hi) => db.from("homeatlas_technician_owner_time_adjustment_voids").select("adjustment_id").in("adjustment_id",ids).order("adjustment_id").range(lo,hi))),
     batched(owner.filter(o=>o.work_date>=week && o.work_date<next).flatMap(o=>o.resolved_clock_id ? [o.resolved_clock_id] : []), ids => paged<Clock>((lo,hi) => db.from(CLOCK).select("id,assignment_id,started_at,ended_at").in("id",ids).order("id").range(lo,hi))),
     batched(legacy.flatMap(c=>c.external_visit_id ? [c.external_visit_id] : []), ids => paged<Assignment>((lo,hi) => db.from(ASSIGN).select("id,external_visit_id,projection_id,live_client_name,live_service_title").eq("technician_id",tech).in("external_visit_id",ids).order("id").range(lo,hi))),
     batched(closeouts.map(c=>c.field_record_id), ids => paged<{field_record_id:string;capture_type:string}>((lo,hi) => db.from("homeatlas_technician_job_photos").select("id,field_record_id,capture_type").in("field_record_id",ids).order("id").range(lo,hi))),
     batched(closeouts.map(c=>c.id), ids => paged<Tip>((lo,hi) => db.from(TIPS).select("closeout_id,amount_cents,updated_at").in("closeout_id",ids).order("closeout_id").range(lo,hi))).catch(() => null),
+    batched(closeouts.map(c=>c.id), ids => paged<TechnicianTip>((lo,hi) => db.from(TECHNICIAN_TIPS).select("closeout_id,amount_cents").in("closeout_id",ids).order("closeout_id").range(lo,hi))).catch(() => null),
   ]);
 
   const activeManual = manual.filter(m=>!manualVoids.some(v=>v.time_entry_id===m.id));
@@ -122,6 +125,7 @@ export async function loadWeeklyBrief(requested: string | null, now = new Date()
     const p = projections.find(p=>p.id===a.projection_id);
     const c = closeouts.filter(c=>c.assignment_id===a.id).sort((a,b)=>b.visit_date.localeCompare(a.visit_date))[0];
     const tip = tips?.find(t=>t.closeout_id===c?.id);
+    const technicianTip = technicianTips?.find(t=>t.closeout_id===c?.id);
     const proof = photos.filter(x=>x.field_record_id===c?.field_record_id);
     const key = p?.external_job_id ? p.connection_id + ":" + p.external_job_id : null;
     // A whole-job total isn't an invoice line or a per-visit value.
@@ -135,11 +139,12 @@ export async function loadWeeklyBrief(requested: string | null, now = new Date()
       invoiceStatus:p?.visit_invoice_status ?? null, closeoutId:c?.id ?? null,
       before:proof.filter(x=>x.capture_type==="before").length, after:proof.filter(x=>x.capture_type==="after").length,
       followUp:c?.follow_up_needed ?? false, tipCents:tip?.amount_cents ?? null,tipUpdatedAt:tip?.updated_at ?? null,
+      technicianTipCents:technicianTip?.amount_cents ?? null,
     };
   });
   return {
     week, weekEnd:addBriefDays(week,6), firstWeek, latestWeek, checkedAt:now.toISOString(),
-    jobberObservedAt:observed.data?.source_observed_at ?? null, tipsAvailable:tips!==null,
+    jobberObservedAt:observed.data?.source_observed_at ?? null, tipsAvailable:tips!==null, technicianTipsAvailable:technicianTips!==null,
     ...calculateWeeklyBrief(work,spans,adjustments),
   };
 }
