@@ -16,7 +16,6 @@ import {
 } from "@/lib/admin/sales-calculations";
 import { clearAdminSession } from "@/lib/admin/pin";
 import { ensureOsLaunchedDate } from "@/lib/admin/business-timeline";
-import { computeCeoScoreboard } from "@/lib/admin/ceo-scoreboard";
 import { computeCurrentMissions } from "@/lib/admin/current-mission";
 import { filterOperatingSystemJobs } from "@/lib/admin/growth-journey";
 import {
@@ -47,7 +46,7 @@ import {
   HeadquartersCloudStatus,
   HeadquartersStatusCard,
 } from "./headquarters-cloud-status";
-import { AdminCeoScoreboard } from "./admin-ceo-scoreboard";
+import { AdminCompanySnapshot } from "./admin-company-snapshot";
 import { AdminCockpitSidebar } from "./admin-cockpit-sidebar";
 import { AdminSection } from "./admin-section";
 import { ClosedJobsForm } from "./closed-jobs-form";
@@ -214,11 +213,6 @@ export function AdminCommandCenter({
     };
   }, [dashboard, legacyBaseline]);
 
-  const scoreboard = useMemo(() => {
-    if (!operatingContext) return null;
-    return computeCeoScoreboard(operatingContext);
-  }, [operatingContext]);
-
   const missions = useMemo(() => {
     if (!operatingContext) return [];
     return computeCurrentMissions(operatingContext);
@@ -238,7 +232,7 @@ export function AdminCommandCenter({
     });
   }, [dashboard, googleReviewsResponse, missions, operatingContext]);
 
-  if (loading || !dashboard || !scoreboard || !morningBrief) {
+  if (loading || !dashboard || !morningBrief) {
     return <HeadquartersLoadingShell />;
   }
 
@@ -309,11 +303,11 @@ export function AdminCommandCenter({
 
             <div className="mt-14 xl:grid xl:grid-cols-[minmax(0,1fr)_17rem] xl:items-start xl:gap-16">
               <div className="space-y-16">
+                <AdminCompanySnapshot />
+
                 <OwnerAttentionQueue />
 
                 <MorningBriefSection brief={morningBrief} />
-
-                <AdminCeoScoreboard scoreboard={scoreboard} />
 
                 <AdminSection
                   eyebrow="Membership"
@@ -332,8 +326,8 @@ export function AdminCommandCenter({
                 >
                   <AdminSection
                     eyebrow="Field"
-                    title="Log a completed sale"
-                    description="A closed job from the field — totals refresh immediately."
+                    title="Log a manual sale"
+                    description="Only for work not logged in Jobber. This does not change the company snapshot."
                     index={0}
                   >
                     <ClosedJobsForm
@@ -343,8 +337,8 @@ export function AdminCommandCenter({
 
                   <AdminSection
                     eyebrow="Ledger"
-                    title="Revenue by month"
-                    description="Collected revenue and annual contract value for this period."
+                    title="Manually logged revenue by month"
+                    description="Manual entries only. Not company-wide collections."
                     index={1}
                   >
                     <MonthlySalesLedger
@@ -356,8 +350,8 @@ export function AdminCommandCenter({
 
                 <AdminSection
                   eyebrow="Activity"
-                  title="Closed jobs"
-                  description="Every sale logged in the Operating System."
+                  title="Manually logged jobs"
+                  description="This list excludes the Jobber job feed."
                   index={0}
                 >
                   <RevenuePeriodFilterBar

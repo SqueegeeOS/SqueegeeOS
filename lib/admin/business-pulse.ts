@@ -619,7 +619,7 @@ export function buildMonthlyPaidRevenue(
 
 export const JOBBER_MIRROR_STALE_AFTER_MS = 45 * 60 * 1000;
 
-function jobberMirrorIsRecent(lastObservedAt: string | null, now: Date) {
+export function jobberMirrorIsRecent(lastObservedAt: string | null, now: Date) {
   const age = lastObservedAt ? now.getTime() - Date.parse(lastObservedAt) : NaN;
   return Number.isFinite(age) && age >= 0 && age <= JOBBER_MIRROR_STALE_AFTER_MS;
 }
