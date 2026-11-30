@@ -25,6 +25,15 @@ const FOUNDER_NAV_ITEMS = [
   { label: "Growth", href: ROUTES.hqGrowth },
 ] as const;
 
+const NAV_ICONS: Record<(typeof FOUNDER_NAV_ITEMS)[number]["label"], string> = {
+  Today: "M3.5 6.5h13v10h-13zM6.5 4v4m7-4v4M3.5 9.5h13",
+  Numbers: "M4 16h12M6 13V9m4 4V5m4 8V7",
+  Dispatch: "M3 6h9v8H3zM12 9h3l2 3v2h-5M6 16h.01M14 16h.01",
+  Requests: "M4 5h12v9h-7l-4 3v-3H4zM7 9h6",
+  Members: "M10 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5ZM5 16v-1a4 4 0 0 1 4-4h2a4 4 0 0 1 4 4v1",
+  Growth: "M4 15 8.5 10.5l3 2.5L16 7m-4.5 0H16v4.5",
+};
+
 const MORE_NAV_GROUPS = [
   { label: "Operations", links: [
     { label: "Team", href: ROUTES.hqTechnicians },
@@ -128,7 +137,7 @@ export function HqFounderNav({ newCount: initialNewCount }: { newCount?: number 
     <div className="hq-command-shell sticky top-[max(0.65rem,var(--safe-area-top))] z-50">
       <nav
         aria-label="Founder navigation"
-        className="hq-command-bar flex min-h-[4rem] flex-wrap items-center gap-1.5 rounded-[1.35rem] border border-white/[0.09] bg-[#0b0a09]/[0.88] p-1.5 shadow-[0_18px_60px_rgba(0,0,0,0.34),inset_0_1px_0_rgba(255,248,235,0.055)] backdrop-blur-2xl"
+        className="hq-command-bar flex min-h-[4rem] flex-wrap items-center gap-1.5 rounded-[1.35rem] border border-white/[0.09] bg-[#10221f] p-1.5 shadow-[0_18px_60px_rgba(0,0,0,0.34),inset_0_1px_0_rgba(255,248,235,0.055)] backdrop-blur-2xl"
       >
         <Link
           href={ROUTES.hqToday}
@@ -138,12 +147,13 @@ export function HqFounderNav({ newCount: initialNewCount }: { newCount?: number 
           <span className="relative flex h-7 w-7 items-center justify-center rounded-full border border-accent/20 bg-black/20">
             <AtlasMark size={17} />
             <span
-              className="hq-command-live absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-[#0b0a09]"
+              className="hq-command-live absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-[#10221f]"
               aria-hidden
             />
           </span>
-          <span className="text-[9px] font-semibold uppercase tracking-[0.24em]">
-            HQ
+          <span className="flex flex-col leading-none">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.13em]">SqueegeeKing</span>
+            <span className="mt-1 text-[8px] font-medium uppercase tracking-[0.16em] text-muted">Headquarters</span>
           </span>
         </Link>
 
@@ -162,7 +172,7 @@ export function HqFounderNav({ newCount: initialNewCount }: { newCount?: number 
                     : item.label
                 }
                 className={cn(
-                  "group relative inline-flex min-h-[3rem] min-w-0 items-center justify-center gap-1 rounded-[0.95rem] px-0.5 text-[10px] sm:px-2 sm:text-[11px] font-medium tracking-[0.01em] transition-[color,background-color,transform] duration-300 active:scale-[0.98] md:px-2.5",
+                  "hq-command-link group relative inline-flex min-h-[3rem] min-w-0 flex-col items-center justify-center gap-0.5 md:flex-row md:gap-1 rounded-[0.95rem] px-0.5 text-[10px] sm:px-2 sm:text-[11px] font-medium tracking-[0.01em] transition-[color,background-color,transform] duration-300 active:scale-[0.98] md:px-2.5",
                   active
                     ? "bg-white/[0.075] text-foreground"
                     : "text-muted hover:bg-white/[0.035] hover:text-foreground",
@@ -174,6 +184,9 @@ export function HqFounderNav({ newCount: initialNewCount }: { newCount?: number 
                     aria-hidden
                   />
                 ) : null}
+                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+                  <path d={NAV_ICONS[item.label]} />
+                </svg>
                 <span>{item.label}</span>
                 {isRequests && newCount > 0 ? (
                   <span
@@ -199,7 +212,7 @@ export function HqFounderNav({ newCount: initialNewCount }: { newCount?: number 
           )}>
             More <span aria-hidden className="text-[10px] transition-transform group-open/more:rotate-180">⌄</span>
           </summary>
-          <div className="absolute inset-x-0 top-full z-50 mt-2 grid max-h-[min(75dvh,32rem)] gap-4 overflow-y-auto rounded-[1.3rem] border border-white/15 bg-[#141714] p-4 shadow-2xl sm:left-auto sm:w-[34rem] sm:grid-cols-3">
+          <div className="absolute inset-x-0 top-full z-50 mt-2 grid max-h-[min(75dvh,32rem)] gap-4 overflow-y-auto rounded-[1.3rem] border border-white/15 bg-[var(--hq-menu-surface,#141714)] p-4 shadow-2xl sm:left-auto sm:w-[34rem] sm:grid-cols-3">
             {MORE_NAV_GROUPS.map(group=><div key={group.label}>
               <p className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-accent/80">{group.label}</p>
               <div className="grid grid-cols-2 gap-1 sm:grid-cols-1">
