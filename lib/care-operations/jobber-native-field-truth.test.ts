@@ -18,7 +18,7 @@ function mapped(native: HomeAtlasFieldExecutionSnapshot | undefined, hasAssignme
   new Map([["appointment", { count: 0, latestFieldRecordAt: "2026-08-01T00:00:00Z", latestTechnicianName: "Legacy tech", customerVisibleCount: 0, openFollowUpCount: 0 }]]),
   new Map([["appointment", { stage: "arrived", occurredAt: "2026-08-01T00:00:00Z", actorDisplayName: "Legacy tech", eventCount: 1 }]]),
   new Map([["appointment", { ...EMPTY_TECHNICIAN_JOB_CLOCK, state: "finished", startedAt: "2026-08-01T00:00:00Z", endedAt: "2026-08-01T01:00:00Z" }]]),
-  new Map(), new Map(),
+  new Map(),
   hasAssignment ? new Map([["visit", { id: "assignment", projectionId: "projection", externalVisitId: "visit", technicianId: "tech", technicianIdentityKey: "homeatlas:tech", technicianDisplayName: "Tyler Germany", assignedAt: "2026-09-03T00:00:00Z" }]]) : new Map(),
   native ? new Map([["assignment", native]]) : new Map());
 }
@@ -34,7 +34,7 @@ describe("member-linked native field truth", () => {
   it("does not let legacy empty records or clocks hide the current assigned technician's work", () => {
     expect(mapped(execution)).toMatchObject({ homeAtlasFieldRecordCount: 1, homeAtlasLatestFieldRecordBy: "Tyler Germany",
       homeAtlasFieldStage: "service_completed", homeAtlasOpenFollowUpCount: 1, homeAtlasCustomerVisibleRecordCount: 0,
-      homeAtlasJobClock: { state: "running" }, isComplete: false });
+      homeAtlasJobClock: { state: "running" }, homeAtlasIndependenceReview: null, isComplete: false });
   });
   it("uses actual clock-out time and never changes Jobber completion", () => {
     expect(mapped({ ...execution, clock: { ...execution.clock, state: "finished", endedAt: "2026-09-04T19:15:00Z", finishedByDisplayName: "Tyler Germany" } }))

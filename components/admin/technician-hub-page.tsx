@@ -1,7 +1,7 @@
 "use client";
 
-import { IndependentProductionHub } from "@/components/admin/independent-production-hub";
+import { TechnicianOperationsHub } from "@/components/admin/technician-operations-hub";
 
 export function TechnicianHubPage() {
-  return <IndependentProductionHub />;
+  return <TechnicianOperationsHub />;
 }

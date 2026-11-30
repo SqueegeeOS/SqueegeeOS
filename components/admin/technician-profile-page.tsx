@@ -160,7 +160,7 @@ export function TechnicianProfilePage({ technicianId }: { technicianId: string }
 
         {!profile && loading ? (
           <section className="mt-8 rounded-[2rem] border border-foreground/10 bg-background/60 p-12 text-center text-sm text-muted">
-            Building technician backend profile…
+            Loading technician activity…
           </section>
         ) : null}
 
@@ -171,7 +171,7 @@ export function TechnicianProfilePage({ technicianId }: { technicianId: string }
                 <div className="flex items-center gap-4 sm:gap-5">
                   <div className="grid h-16 w-16 shrink-0 place-items-center rounded-full border border-accent/25 bg-accent/[0.07] font-serif text-2xl text-accent sm:h-20 sm:w-20 sm:text-3xl">{initials}</div>
                   <div>
-                    <p className="text-[10px] uppercase tracking-[0.22em] text-accent">HQ · Technician backend</p>
+                    <p className="text-[10px] uppercase tracking-[0.22em] text-accent">HomeAtlas HQ · Technician</p>
                     <h1 className="mt-2 font-serif text-4xl font-light tracking-[-0.04em] sm:text-5xl">{profile.technician.displayName}</h1>
                     <p className="mt-2 text-sm text-muted">{profile.technician.roleTitle} · HomeAtlas-native technician</p>
                   </div>
@@ -182,22 +182,20 @@ export function TechnicianProfilePage({ technicianId }: { technicianId: string }
                 </div>
               </div>
               <p className="mt-6 text-xs leading-relaxed text-muted">
-                Live operational profile generated {formatDateTime(profile.generatedAt)}. It reads existing field, readiness, capacity, and access data without exposing billing or customer controls.
+                Live operational profile generated {formatDateTime(profile.generatedAt)}. Clock records, closeouts and field access.
               </p>
             </header>
 
-            {profile.warnings.length ? (
+            {profile.warnings.some(warning=>!/readiness|independen|competenc|trial|owner.leverage/i.test(warning)) ? (
               <section className="mt-5 rounded-[1.5rem] border border-warning/20 bg-warning/[0.05] p-5">
                 <p className="text-[10px] uppercase tracking-[0.18em] text-warning">Data notes</p>
                 <ul className="mt-3 space-y-2 text-xs leading-relaxed text-warning/90">
-                  {profile.warnings.map((warning) => <li key={warning}>• {warning}</li>)}
+                  {profile.warnings.filter(warning=>!/readiness|independen|competenc|trial|owner.leverage/i.test(warning)).map((warning) => <li key={warning}>• {warning}</li>)}
                 </ul>
               </section>
             ) : null}
 
             <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <Metric label="Readiness" value={`${profile.readiness?.independentCompetencyCount ?? 0}/${profile.readiness?.competencies.length ?? 8}`} detail={profile.readiness?.evidenceCompleteForOwnerDecision ? "Evidence complete for an owner decision." : "Competency evidence is still being built."} />
-              <Metric label="Independent work" value={`${profile.readiness?.independentJobs ?? 0}`} detail={`${profile.readiness?.independentHours ?? 0} verified independent hours.`} />
               <Metric label="30-day closeouts" value={`${profile.activity.closeouts}`} detail={`${profile.activity.followUpCloseouts} flagged for follow-up.`} />
               <Metric label="30-day clock" value={formatHours(profile.activity.clockedMinutes)} detail={`${profile.activity.activeClocks} job clock${profile.activity.activeClocks === 1 ? "" : "s"} currently open.`} />
             </section>
@@ -232,40 +230,6 @@ export function TechnicianProfilePage({ technicianId }: { technicianId: string }
                   </ul>
                 </div>
               ) : null}
-            </section>
-
-            <section className="mt-7 rounded-[2rem] border border-foreground/10 bg-surface-elevated p-5 sm:p-7">
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                  <p className="text-[10px] uppercase tracking-[0.2em] text-accent">Readiness ledger</p>
-                  <h2 className="mt-2 text-2xl font-semibold">Eight field competencies</h2>
-                </div>
-                <span className="text-xs text-muted">Last independent service {formatCalendarDate(profile.readiness?.lastIndependentServiceDate ?? null)}</span>
-              </div>
-              {profile.readiness ? (
-                <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                  {profile.readiness.competencies.map((competency) => {
-                    const rating = competency.latestAssessment?.rating ?? "not assessed";
-                    return (
-                      <article key={competency.id} className="rounded-[1.2rem] border border-foreground/10 bg-background/30 p-4">
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <p className="text-sm font-medium text-foreground">{competency.label}</p>
-                            <p className="mt-1 text-xs leading-relaxed text-muted">{competency.detail}</p>
-                          </div>
-                          <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] ${stateClass(rating)}`}>{labelize(rating)}</span>
-                        </div>
-                        {competency.latestAssessment ? (
-                          <div className="mt-3 border-t border-foreground/10 pt-3">
-                            <p className="text-xs leading-relaxed text-foreground/75">{competency.latestAssessment.evidenceNote}</p>
-                            <p className="mt-2 text-[10px] text-muted">Assessed {formatDateTime(competency.latestAssessment.assessedAt)}</p>
-                          </div>
-                        ) : null}
-                      </article>
-                    );
-                  })}
-                </div>
-              ) : <p className="mt-5 text-sm text-muted">No readiness snapshot is available yet.</p>}
             </section>
 
             <section className="mt-7 rounded-[2rem] border border-foreground/10 bg-surface-elevated p-5 sm:p-7">
@@ -347,20 +311,6 @@ export function TechnicianProfilePage({ technicianId }: { technicianId: string }
                   </dl>
                 </section>
 
-                <section className="rounded-[2rem] border border-foreground/10 bg-surface-elevated p-5 sm:p-7">
-                  <p className="text-[10px] uppercase tracking-[0.2em] text-accent">Independent-day trials</p>
-                  <div className="mt-4 space-y-3">
-                    {profile.trials.length ? profile.trials.slice(0, 5).map((trial) => (
-                      <div key={trial.id} className="rounded-xl border border-foreground/10 bg-background/30 p-3">
-                        <div className="flex items-center justify-between gap-3">
-                          <p className="text-sm font-medium">{formatCalendarDate(trial.trialDate)}</p>
-                          <span className={`rounded-full border px-2 py-1 text-[10px] ${stateClass(trial.outcome)}`}>{labelize(trial.outcome)}</span>
-                        </div>
-                        <p className="mt-2 text-xs text-muted">{trial.completedStops}/{trial.scheduledStops} stops complete · {trial.qualifyingIndependentStops} qualifying independent.</p>
-                      </div>
-                    )) : <p className="text-sm text-muted">No independent-day trials recorded yet.</p>}
-                  </div>
-                </section>
               </div>
             </section>
 

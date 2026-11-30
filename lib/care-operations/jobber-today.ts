@@ -16,8 +16,6 @@ import {
   EMPTY_TECHNICIAN_JOB_CLOCK,
   type TechnicianJobClockSnapshot,
 } from "@/lib/field-operations/technician-job-clock";
-import { loadFieldIndependenceReviews } from "@/lib/field-operations/independence-review-server";
-import type { FieldIndependenceReview } from "@/lib/field-operations/independence-review";
 import {
   loadHomeAtlasFieldAssignments,
   loadHomeAtlasFieldExecution,
@@ -146,7 +144,6 @@ export function toTodayVisit(
   fieldRecordsByAppointment: Map<string, JobberTodayFieldRecordSummary>,
   fieldEventsByAppointment: Map<string, TechnicianVisitEventSnapshot>,
   jobClocksByAppointment: Map<string, TechnicianJobClockSnapshot>,
-  independenceReviewsByAppointment: Map<string, FieldIndependenceReview>,
   portalPathByMembershipId: Map<string, string>,
   fieldAssignmentsByVisit: Map<string, HomeAtlasFieldAssignmentSnapshot>,
   fieldExecutionByAssignment: Map<string, HomeAtlasFieldExecutionSnapshot>,
@@ -231,11 +228,9 @@ export function toTodayVisit(
       fieldAssignment ? fieldExecution?.clock.finishedByDisplayName ?? fieldExecution?.latestFieldRecordBy ?? fieldExecution?.clock.startedByDisplayName ?? null : fieldEvent?.actorDisplayName ?? null,
     homeAtlasFieldEventCount: fieldEvent?.eventCount ?? 0,
     homeAtlasJobClock: fieldAssignment ? fieldExecution?.clock ?? EMPTY_TECHNICIAN_JOB_CLOCK : jobClock ?? EMPTY_TECHNICIAN_JOB_CLOCK,
-    homeAtlasIndependenceReview: homeAtlas.homeAtlasAppointmentId
-      ? (independenceReviewsByAppointment.get(
-          homeAtlas.homeAtlasAppointmentId,
-        ) ?? null)
-      : null,
+    // Keep the previous DTO field empty for older clients; Today no longer reads
+    // the historical review ledger or carries owner assessments into daily dispatch.
+    homeAtlasIndependenceReview: null,
   };
 }
 
@@ -437,10 +432,9 @@ export async function loadJobberTodayBoard(
     }));
   const fieldRecordsByAppointment =
     summarizeJobberTodayFieldRecords(fieldRecordRows);
-  const [fieldEvents, jobClocks, independenceReviews] = await Promise.all([
+  const [fieldEvents, jobClocks] = await Promise.all([
     loadTechnicianVisitEventSnapshots(appointmentIds),
     loadTechnicianJobClockSnapshots(appointmentIds),
-    loadFieldIndependenceReviews(appointmentIds),
   ]);
 
   const visits = visitRows.map((row) =>
@@ -452,7 +446,6 @@ export async function loadJobberTodayBoard(
       fieldRecordsByAppointment,
       fieldEvents.byAppointmentId,
       jobClocks.byAppointmentId,
-      independenceReviews.byAppointmentId,
       portalPathByMembershipId,
       fieldAssignments.byExternalVisitId,
       fieldExecution.byAssignmentId,
@@ -478,7 +471,7 @@ export async function loadJobberTodayBoard(
     fieldEventStatusAvailable: fieldEvents.available,
     jobClockStatusAvailable:
       jobClocks.available && fieldExecution.available,
-    independenceReviewStatusAvailable: independenceReviews.available,
+    independenceReviewStatusAvailable: false,
     summary: summarizeJobberTodayVisits(visits),
     visits,
     fieldFollowUps,

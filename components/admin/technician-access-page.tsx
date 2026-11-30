@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AdminPinGate } from "@/components/admin/admin-pin-gate";
 import { HqFounderNav } from "@/components/admin/hq-founder-nav";
 import { TechnicianDispatchBoard } from "@/components/admin/technician-dispatch-board";
-import { TechnicianReadinessPanel } from "@/components/admin/technician-readiness-panel";
 import { TechnicianCapacityPanel } from "@/components/admin/technician-capacity-panel";
 import { AmbientStage } from "@/components/craft/ambient-stage";
 import { craftPrimaryButton, craftSecondaryButton, craftInput } from "@/lib/craft/tokens";
@@ -313,7 +312,7 @@ export function TechnicianAccessPage() {
             HQ · Team control
           </p>
           <h1 className="mt-3 font-serif text-4xl font-light tracking-[-0.035em] sm:text-5xl">
-            Give the field a key—not the building.
+            Technician access
           </h1>
           <p className="mt-4 text-sm leading-relaxed text-muted sm:text-base">
             Technician Access is a private HomeAtlas role—not a shared Jobber
@@ -340,7 +339,6 @@ export function TechnicianAccessPage() {
           </p>
         ) : null}
 
-        <TechnicianReadinessPanel />
 
         <TechnicianCapacityPanel />
 

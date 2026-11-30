@@ -7,26 +7,29 @@ function read(path: string): string {
 }
 
 describe("post-independence Headquarters defaults", () => {
-  it("makes independent production the default Team surface", () => {
+  it("puts Tyler's active work and tools on Team instead of a readiness experiment", () => {
     const hub = read("components/admin/technician-hub-page.tsx");
-    const production = read("components/admin/independent-production-hub.tsx");
+    const operations = read("components/admin/technician-operations-hub.tsx");
+    const profile = read("components/admin/technician-profile-page.tsx");
+    const access = read("components/admin/technician-access-page.tsx");
 
-    expect(hub).toContain("IndependentProductionHub");
-    expect(hub).not.toContain("TechnicianAccessPage");
-    expect(production).toContain("Independent production · live");
-    expect(production).toContain("Full-time technician");
-    expect(production).toContain("Tyler Germany");
-    expect(production).toContain("/hq/technicians/access");
+    expect(hub).toContain("TechnicianOperationsHub");
+    expect(operations).toContain("Tyler Germany");
+    expect(operations).toContain("/hq/technicians/access");
+    expect(operations).toContain("/hq/growth");
+    expect(operations).not.toMatch(/independence experiment|owner time buyback/i);
+    expect(profile).not.toMatch(/readiness ledger|independent-day trials/i);
+    expect(access).not.toContain("TechnicianReadinessPanel");
   });
 
-  it("moves readiness-era controls behind the access archive", () => {
-    const archive = read("app/hq/technicians/access/page.tsx");
+  it("keeps field access, and excludes historical planning reads from daily attention", () => {
+    const access = read("app/hq/technicians/access/page.tsx");
     const attention = read("lib/admin/owner-attention-server.ts");
+    const api = read("app/api/admin/care-operations/jobber/today/route.ts");
 
-    expect(archive).toContain("TechnicianAccessPage");
-    expect(attention).toContain("TYLER_GERMANY_TECHNICIAN_ID");
-    expect(attention).toContain("technicians: snapshot.technicians.filter");
-    expect(attention).toContain("trials: snapshot.trials.filter");
+    expect(access).toContain("TechnicianAccessPage");
+    expect(attention).not.toMatch(/loadTechnicianReadinessSnapshot|loadOwnerLeverageSnapshot/);
+    expect(api).toContain("authorizeAdminRequest");
   });
 
   it("opens live weekly field operations in Growth and keeps planning accessible", () => {

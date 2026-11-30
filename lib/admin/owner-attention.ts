@@ -5,7 +5,6 @@ import type {
 } from "@/lib/admin/billing-workspace-types";
 import { billingMembershipAnchorId } from "@/lib/admin/billing-workspace-links";
 import type { ProductionHealthReport } from "@/lib/admin/production-health-types";
-import type { OwnerLeverageSnapshot } from "@/lib/admin/owner-leverage";
 import {
   customerAftercareTaskAnchorId,
   type CustomerAftercareSnapshot,
@@ -22,7 +21,6 @@ import {
 } from "@/lib/care-operations/jobber-today-links";
 import type { CommunicationsLaunchReadiness } from "@/lib/communications/integration-launch-readiness-core";
 import { classifyVisitFieldFollowUp } from "@/lib/field-records/visit-field-record";
-import type { TechnicianReadinessSnapshot } from "@/lib/field-operations/technician-readiness";
 import type { TechnicianCapacitySnapshot } from "@/lib/field-operations/technician-capacity";
 import { ROUTES } from "@/lib/navigation/config";
 import {
@@ -55,8 +53,6 @@ export type OwnerAttentionSourceId =
   | "owner_sales"
   | "sales_retention"
   | "today"
-  | "owner_leverage"
-  | "technician_readiness"
   | "technician_capacity"
   | "billing"
   | "communications"
@@ -108,8 +104,6 @@ export interface OwnerAttentionInput {
   ownerSales: OwnerAttentionSourceResult<OwnerSalesAttentionSnapshot>;
   salesRetention: OwnerAttentionSourceResult<SalesRetentionAttentionSnapshot>;
   today: OwnerAttentionSourceResult<JobberTodayData>;
-  ownerLeverage: OwnerAttentionSourceResult<OwnerLeverageSnapshot>;
-  technicianReadiness: OwnerAttentionSourceResult<TechnicianReadinessSnapshot>;
   technicianCapacity: OwnerAttentionSourceResult<TechnicianCapacitySnapshot>;
   billing: OwnerAttentionSourceResult<BillingWorkspaceData>;
   communications: OwnerAttentionSourceResult<CommunicationsLaunchReadiness>;
@@ -151,20 +145,6 @@ const SOURCE_DEFINITIONS: Array<{
     domain: "dispatch",
     href: ROUTES.hqToday,
     priority: "critical",
-  },
-  {
-    id: "owner_leverage",
-    label: "Owner leverage ledger",
-    domain: "growth",
-    href: ROUTES.hqGrowth,
-    priority: "high",
-  },
-  {
-    id: "technician_readiness",
-    label: "Technician readiness",
-    domain: "field",
-    href: ROUTES.hqTechnicians,
-    priority: "high",
   },
   {
     id: "technician_capacity",
@@ -826,196 +806,6 @@ function addTodayItems(
   });
 }
 
-const STALE_GROWTH_SESSION_MS = 8 * 60 * 60 * 1_000;
-const MAX_COUNTABLE_GROWTH_SESSION_MS = 16 * 60 * 60 * 1_000;
-
-function addOwnerLeverageItems(
-  items: OwnerAttentionItem[],
-  snapshot: OwnerLeverageSnapshot,
-  now: Date,
-) {
-  if (!snapshot.schemaAvailable) {
-    items.push({
-      id: "owner-leverage:schema",
-      priority: "high",
-      domain: "systems",
-      title: "Owner leverage cannot be verified",
-      detail:
-        snapshot.warnings[0] ??
-        "Apply the owner-leverage migration before using the buyback ladder.",
-      href: ROUTES.hqProductionHealth,
-      actionLabel: "Open production health",
-      sourceLabel: "Owner leverage ledger",
-      affectedCount: 1,
-      observedAt: snapshot.generatedAt,
-      dueAt: null,
-    });
-    return;
-  }
-
-  if (snapshot.unreviewedCompletedVisits > 0) {
-    items.push({
-      id: "owner-leverage:unreviewed-visits",
-      priority: "high",
-      domain: "field",
-      title: `${snapshot.unreviewedCompletedVisits} completed ${plural(snapshot.unreviewedCompletedVisits, "visit")} await independence review`,
-      detail:
-        "Review the actual job class, technician, quality, and owner involvement. Unreviewed work adds zero bought-back time.",
-      href: ROUTES.hqToday,
-      actionLabel: "Review completed visits",
-      sourceLabel: "Owner leverage ledger",
-      affectedCount: snapshot.unreviewedCompletedVisits,
-      observedAt: snapshot.generatedAt,
-      dueAt: null,
-    });
-  }
-
-  const staleSessions = snapshot.openSessions
-    .map((session) => ({
-      session,
-      ageMs: now.getTime() - (timestamp(session.startedAt) ?? now.getTime()),
-    }))
-    .filter(({ ageMs }) => ageMs >= STALE_GROWTH_SESSION_MS)
-    .sort((left, right) => right.ageMs - left.ageMs);
-  const visibleSessions = staleSessions.slice(0, 3);
-  for (const { session, ageMs } of visibleSessions) {
-    const overCountableLimit = ageMs >= MAX_COUNTABLE_GROWTH_SESSION_MS;
-    items.push({
-      id: `owner-leverage:open-session:${session.id}`,
-      priority: overCountableLimit ? "critical" : "high",
-      domain: "growth",
-      title: `${session.operatorName}'s Growth Session is still open`,
-      detail: overCountableLimit
-        ? `The timer has run ${formatWaiting(ageMs)} and can no longer count. Cancel it so the ledger recovers without inventing Growth Hours.`
-        : `The timer has run ${formatWaiting(ageMs)}. Finish it with exact break time or cancel it before the 16-hour counting limit.`,
-      href: ROUTES.hqGrowth,
-      actionLabel: overCountableLimit ? "Cancel stale session" : "Close Growth Session",
-      sourceLabel: "Owner leverage ledger",
-      affectedCount: 1,
-      observedAt: session.startedAt,
-      dueAt: new Date(
-        new Date(session.startedAt).getTime() + STALE_GROWTH_SESSION_MS,
-      ).toISOString(),
-    });
-  }
-  const staleOverflow = staleSessions.length - visibleSessions.length;
-  if (staleOverflow > 0) {
-    items.push({
-      id: "owner-leverage:open-session-overflow",
-      priority: "high",
-      domain: "growth",
-      title: `${staleOverflow} more Growth ${plural(staleOverflow, "Session")} need closure`,
-      detail:
-        "Close or cancel every remaining timer before using Growth Hour productivity metrics.",
-      href: ROUTES.hqGrowth,
-      actionLabel: "Open Growth Hours",
-      sourceLabel: "Owner leverage ledger",
-      affectedCount: staleOverflow,
-      observedAt: snapshot.generatedAt,
-      dueAt: null,
-    });
-  }
-
-  if (
-    snapshot.metrics.dedicatedGrowthDays > 0 &&
-    snapshot.metrics.growthDayBand === "below_floor" &&
-    snapshot.metrics.newArrPerDedicatedGrowthDay !== null
-  ) {
-    items.push({
-      id: "owner-leverage:growth-day-below-floor",
-      priority: "normal",
-      domain: "growth",
-      title: "Dedicated Growth Day finished below the ARR floor",
-      detail: `${formatDollars(snapshot.metrics.newArrPerDedicatedGrowthDay)} signed ARR per qualifying Growth Day versus the $500 floor. Review the channel, offer, follow-up, and presentation conversion before adding spend.`,
-      href: ROUTES.hqGrowth,
-      actionLabel: "Review growth truth",
-      sourceLabel: "Owner leverage ledger",
-      affectedCount: snapshot.metrics.dedicatedGrowthDays,
-      observedAt: snapshot.generatedAt,
-      dueAt: null,
-    });
-  }
-}
-
-function addTechnicianReadinessItems(
-  items: OwnerAttentionItem[],
-  snapshot: TechnicianReadinessSnapshot,
-) {
-  const actionableOutcomes = new Set([
-    "needs_schedule",
-    "needs_review",
-    "did_not_verify",
-    "source_unavailable",
-  ]);
-  const actionableTrials = snapshot.trials
-    .filter(
-      (trial) =>
-        trial.trialDate <= snapshot.today &&
-        actionableOutcomes.has(trial.outcome),
-    )
-    .slice(0, 5);
-
-  for (const trial of actionableTrials) {
-    const copy =
-      trial.outcome === "needs_schedule"
-        ? "No assigned Jobber route is visible for the planned date. Assign a normal route or cancel the trial."
-        : trial.outcome === "needs_review"
-          ? `${trial.reviewedStops}/${trial.scheduledStops} assigned stops have an independence review. Complete every closeout before using the result.`
-          : trial.outcome === "source_unavailable"
-            ? "Jobber or assignment evidence is unavailable, so HomeAtlas refuses to score the day. Restore the source before making a staffing decision."
-            : `${trial.qualifyingIndependentStops}/${trial.scheduledStops} assigned stops qualified. Review owner help, rework, safety, and service exceptions before the next trial.`;
-    items.push({
-      id: `technician-readiness:trial:${trial.id}`,
-      priority:
-        trial.outcome === "source_unavailable" ||
-        trial.outcome === "did_not_verify"
-          ? "critical"
-          : "high",
-      domain: "field",
-      title: `${trial.displayName}'s independent-day trial needs review`,
-      detail: copy,
-      href: ROUTES.hqTechnicians,
-      actionLabel: "Open readiness file",
-      sourceLabel: "Technician readiness",
-      affectedCount: 1,
-      observedAt: snapshot.generatedAt,
-      dueAt: `${trial.trialDate}T23:59:59`,
-    });
-  }
-
-  const hasActiveOrVerifiedTrial = new Set(
-    snapshot.trials
-      .filter(
-        (trial) =>
-          (trial.status === "planned" && trial.trialDate >= snapshot.today) ||
-          trial.outcome === "verified",
-      )
-      .map((trial) => trial.jobberUserId),
-  );
-  const readyToPlan = snapshot.technicians.filter(
-    (technician) =>
-      technician.mirroredRosterActive &&
-      technician.evidenceCompleteForOwnerDecision &&
-      !hasActiveOrVerifiedTrial.has(technician.jobberUserId),
-  );
-  if (readyToPlan.length > 0) {
-    items.push({
-      id: "technician-readiness:ready-to-plan",
-      priority: "normal",
-      domain: "field",
-      title: `${readyToPlan.length} ${plural(readyToPlan.length, "technician")} ready for an owner decision`,
-      detail:
-        "Field Pass, all eight competencies, and at least one clean independent visit are evidenced. Noah can now decide whether to schedule a full normal trial day.",
-      href: ROUTES.hqTechnicians,
-      actionLabel: "Plan independent day",
-      sourceLabel: "Technician readiness",
-      affectedCount: readyToPlan.length,
-      observedAt: snapshot.generatedAt,
-      dueAt: null,
-    });
-  }
-}
-
 function addTechnicianCapacityItems(
   items: OwnerAttentionItem[],
   snapshot: TechnicianCapacitySnapshot,
@@ -1040,59 +830,22 @@ function addTechnicianCapacityItems(
     });
   }
 
-  const missingPlans = snapshot.technicians.filter(
-    (technician) =>
-      technician.mirroredRosterActive &&
-      technician.weeks.some((week) => week.state === "no_plan"),
-  );
-  if (missingPlans.length > 0) {
-    const names = missingPlans.slice(0, 4).map((technician) => technician.displayName);
-    items.push({
-      id: "technician-capacity:missing-plans",
-      priority: "normal",
-      domain: "field",
-      title: `${missingPlans.length} ${plural(missingPlans.length, "technician")} need declared capacity`,
-      detail: `${names.join(", ")}${missingPlans.length > names.length ? ", and more" : ""} have at least one undeclared week in the four-week runway. Add an owner planning assumption before treating open hours as real.`,
-      href: ROUTES.hqTechnicians,
-      actionLabel: "Declare capacity",
-      sourceLabel: "Technician capacity runway",
-      affectedCount: missingPlans.length,
-      observedAt: snapshot.generatedAt,
-      dueAt: null,
-    });
-  }
-
   for (const [weekIndex, week] of snapshot.weeks.entries()) {
     if (
       week.sourceAvailable &&
       week.remainingCrewMinutes !== null &&
       week.remainingCrewMinutes < 0
     ) {
-      const overloaded = snapshot.technicians
-        .map((technician) => ({
-          technician,
-          week: technician.weeks.find(
-            (forecast) => forecast.weekStart === week.weekStart,
-          ),
-        }))
-        .filter(({ week: forecast }) => forecast?.overCapacity)
-        .map(
-          ({ technician, week: forecast }) =>
-            `${technician.displayName} ${formatCapacityHours(forecast!.scheduledMinutes ?? 0)} booked / ${formatCapacityHours(forecast!.capacityMinutes ?? 0)} declared`,
-        );
       items.push({
         id: `technician-capacity:over:${week.weekStart}`,
         priority: weekIndex <= 1 ? "critical" : "high",
         domain: "field",
         title: `${formatCapacityHours(week.remainingCrewMinutes)} over field capacity the week of ${week.weekStart}`,
-        detail:
-          overloaded.length > 0
-            ? `${overloaded.join(" · ")}. Add or retrain production capacity instead of silently putting Noah back on the route.`
-            : "Scheduled demand, including unassigned work, exceeds the field team's declared hours. Add or retrain production capacity instead of silently putting Noah back on the route.",
-        href: ROUTES.hqTechnicians,
-        actionLabel: "Resolve field capacity",
+        detail: "Scheduled work exceeds declared crew hours. Review assignments or adjust the route before the week starts.",
+        href: ROUTES.hqDispatch,
+        actionLabel: "Review dispatch",
         sourceLabel: "Technician capacity runway",
-        affectedCount: Math.max(1, overloaded.length),
+        affectedCount: 1,
         observedAt: snapshot.generatedAt,
         dueAt: `${week.weekStart}T08:00:00`,
       });
@@ -1105,9 +858,9 @@ function addTechnicianCapacityItems(
         priority: "high",
         domain: "dispatch",
         title: `${count} scheduled ${plural(count, "stop")} unassigned the week of ${week.weekStart}`,
-        detail: `${formatCapacityHours(week.unassignedMinutes ?? 0)} of visible work has no assigned Jobber technician. Assign field capacity before the route becomes an owner fallback.`,
-        href: ROUTES.hqTechnicians,
-        actionLabel: "Assign production",
+        detail: `${formatCapacityHours(week.unassignedMinutes ?? 0)} of scheduled work has no recorded technician assignment. Review the open stops in Dispatch.`,
+        href: ROUTES.hqDispatch,
+        actionLabel: "Review assignments",
         sourceLabel: "Technician capacity runway",
         affectedCount: count,
         observedAt: snapshot.generatedAt,
@@ -1546,10 +1299,6 @@ function sourceResultFor(
       return input.salesRetention;
     case "today":
       return input.today;
-    case "owner_leverage":
-      return input.ownerLeverage;
-    case "technician_readiness":
-      return input.technicianReadiness;
     case "technician_capacity":
       return input.technicianCapacity;
     case "billing":
@@ -1618,12 +1367,6 @@ export function buildOwnerAttentionQueue(
   }
   if (input.today.state === "ready") {
     addTodayItems(items, input.today.data, input.now);
-  }
-  if (input.ownerLeverage.state === "ready") {
-    addOwnerLeverageItems(items, input.ownerLeverage.data, input.now);
-  }
-  if (input.technicianReadiness.state === "ready") {
-    addTechnicianReadinessItems(items, input.technicianReadiness.data);
   }
   if (input.technicianCapacity.state === "ready") {
     addTechnicianCapacityItems(items, input.technicianCapacity.data);
