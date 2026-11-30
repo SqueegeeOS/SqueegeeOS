@@ -11,6 +11,7 @@ import { ScheduleMembershipButton } from "@/components/admin/schedule-membership
 import { AmbientStage } from "@/components/craft/ambient-stage";
 import { GlassCard } from "@/components/craft/glass-card";
 import { MotionReveal } from "@/components/craft/motion-reveal";
+import { memberNextServiceLabel } from "@/lib/admin/hq-member-next-service";
 import { getAdminRequestHeaders } from "@/lib/admin/api-client";
 import { useAdminUnlockedState } from "@/lib/admin/use-admin-unlocked-state";
 import { craftEyebrow, craftHeading } from "@/lib/craft/tokens";
@@ -43,32 +44,6 @@ function money(n: number | null): string {
   return typeof n === "number"
     ? n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })
     : "unknown";
-}
-
-function formatNextService(row: HqMembershipRow): string {
-  if (row.nextServiceDate) {
-    const dateLabel = new Date(`${row.nextServiceDate}T12:00:00Z`).toLocaleDateString(
-      "en-US",
-      { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" },
-    );
-    const serviceLabel = row.nextServiceTimeWindow
-      ? `${dateLabel} · ${row.nextServiceTimeWindow}`
-      : dateLabel;
-    return row.nextServiceSource === "paired_jobber_projection"
-      ? `${serviceLabel} · live Jobber link`
-      : serviceLabel;
-  }
-  if (row.nextServiceMonth) {
-    const [year, month] = row.nextServiceMonth.split("-");
-    if (year && month) {
-      return new Date(`${year}-${month}-01T12:00:00Z`).toLocaleDateString("en-US", {
-        month: "long",
-        year: "numeric",
-        timeZone: "UTC",
-      });
-    }
-  }
-  return "needs setup";
 }
 
 function formatVisitDate(value: string): string {
@@ -118,6 +93,7 @@ function HqMembershipsContent() {
   const [totalAddonRevenue, setTotalAddonRevenue] = useState(0);
   const [jobberConnection, setJobberConnection] =
     useState<HqJobberConnectionSummary | null>(null);
+  const [scheduleAvailable, setScheduleAvailable] = useState(false);
 
   const loadMemberships = useCallback(async () => {
     setLoading(true);
@@ -132,12 +108,14 @@ function HqMembershipsContent() {
         totalAddonRevenue?: number;
         jobberConnection?: HqJobberConnectionSummary | null;
         error?: string;
+        scheduleAvailable?: boolean;
       } | null;
       if (!response.ok) {
         const detail = body?.error ?? response.statusText;
         throw new Error(`${response.status} ${detail}`);
       }
       setRows(body?.rows ?? []);
+      setScheduleAvailable(body?.scheduleAvailable === true);
       setTotalAddonRevenue(body?.totalAddonRevenue ?? 0);
       setJobberConnection(body?.jobberConnection ?? null);
     } catch (loadError) {
@@ -149,7 +127,14 @@ function HqMembershipsContent() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadMemberships(), 0);
-    return () => window.clearTimeout(timer);
+    const refresh = () => {
+      if (document.visibilityState === "visible") void loadMemberships();
+    };
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [loadMemberships]);
 
   const visibleRows = rows
@@ -159,7 +144,7 @@ function HqMembershipsContent() {
   const active = live.filter(
     (r) => r.status === "active" || r.status === "scheduled" || r.status === "needs scheduling",
   );
-  const needsScheduling = live.filter((r) => r.status === "needs scheduling");
+  const needsScheduling = live.filter((r) => r.schedulingIssue != null && r.nextServiceEvidence.kind !== "property_booking");
   const yearly = live.reduce((sum, r) => sum + (r.yearlyValue ?? 0), 0);
   const now = new Date();
   const thisMonth = live
@@ -208,6 +193,11 @@ function HqMembershipsContent() {
           </div>
         ) : null}
 
+        {!loading && !error && visibleRows.length > 0 && !scheduleAvailable ? (
+          <p role="status" className="mb-6 rounded-2xl border border-amber-400/25 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
+            The Jobber schedule is stale or incomplete. Don’t rebook based on this screen until the schedule refreshes.
+          </p>
+        ) : null}
         {loading ? (
           <p className="text-sm text-muted">Loading…</p>
         ) : error ? (
@@ -235,17 +225,15 @@ function HqMembershipsContent() {
                       Scheduling reminder
                     </p>
                     <h2 className="mt-2 font-serif text-2xl font-light text-foreground">
-                      {needsScheduling.length} existing member
-                      {needsScheduling.length === 1 ? " needs" : "s need"} a visit booked.
+                      {needsScheduling.length} {needsScheduling.length === 1 ? "membership" : "memberships"} to review
                     </h2>
                     <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-                      You only need one future visit booked to clear this reminder—not the
-                      entire year. If a visit already exists in Jobber, the row below will
-                      tell you when its property still needs pairing.
+                      Check the property link and schedule before creating a new booking.
+                      A Jobber property visit is not automatically a membership visit.
                     </p>
                   </div>
                   <span className="shrink-0 rounded-full border border-emerald-300/20 bg-emerald-300/[0.05] px-3 py-1.5 text-[10px] uppercase tracking-[0.16em] text-emerald-200/80">
-                    Jobber auto-sync on
+                    Jobber schedule checked
                   </span>
                 </div>
                 <div className="mt-5 grid gap-3 border-t border-amber-300/10 pt-5 sm:grid-cols-2">
@@ -289,7 +277,7 @@ function HqMembershipsContent() {
 
             <div className="mb-10 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
               <Stat label="Active" value={String(active.length)} />
-              <Stat label="Needs scheduling" value={String(needsScheduling.length)} />
+              <Stat label="Schedule review" value={scheduleAvailable ? String(needsScheduling.length) : "—"} />
               <Stat label="Yearly value" value={money(yearly)} />
               <Stat label="This month" value={thisMonth > 0 ? money(thisMonth) : "—"} />
               <Stat label="Add-on revenue" value={totalAddonRevenue > 0 ? money(totalAddonRevenue) : "—"} />
@@ -315,7 +303,11 @@ function HqMembershipsContent() {
                     <span
                       className={`font-mono text-[11px] uppercase tracking-[0.18em] ${STATUS_TONE[row.status]}`}
                     >
-                      {row.status}
+                      {row.status === "needs scheduling" && row.nextServiceEvidence.kind === "property_booking"
+                        ? "review property visit"
+                        : !scheduleAvailable && (row.status === "needs scheduling" || row.status === "scheduled")
+                          ? "schedule unavailable"
+                          : row.status}
                     </span>
                   </div>
                   <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-border/30 pt-4 text-sm sm:grid-cols-3 lg:grid-cols-6">
@@ -335,7 +327,7 @@ function HqMembershipsContent() {
                               ? "Stripe card on file"
                               : "Stripe setup needed",
                         ],
-                        ["Next service", formatNextService(row)],
+                        ["Next service", memberNextServiceLabel(row.nextServiceEvidence, row.nextServiceTimeWindow)],
                       ] as Array<[string, string]>
                     ).map(([k, v]) => (
                       <div key={k}>
@@ -351,7 +343,7 @@ function HqMembershipsContent() {
                           Current plan year
                         </p>
                         <p className="mt-1 text-sm font-medium text-foreground/90">
-                          {visitProgressLabel(row)}
+                          {scheduleAvailable ? visitProgressLabel(row) : "Schedule unavailable"}
                         </p>
                         <p className="mt-1 text-xs text-muted">
                           {formatPlanYear(row)}
@@ -361,24 +353,24 @@ function HqMembershipsContent() {
                         <div>
                           <p className="text-muted">Done</p>
                           <p className="mt-1 font-mono text-foreground">
-                            {row.visitsCompletedThisYear}
+                            {scheduleAvailable ? row.visitsCompletedThisYear : "—"}
                           </p>
                         </div>
                         <div>
                           <p className="text-muted">Booked</p>
                           <p className="mt-1 font-mono text-emerald-200">
-                            {row.visitsScheduledThisYear}
+                            {scheduleAvailable ? row.visitsScheduledThisYear : "—"}
                           </p>
                         </div>
                         <div>
                           <p className="text-muted">Still to book</p>
                           <p className="mt-1 font-mono text-amber-200">
-                            {row.visitsStillToBook ?? "?"}
+                            {scheduleAvailable ? row.visitsStillToBook ?? "?" : "—"}
                           </p>
                         </div>
                       </div>
                     </div>
-                    {row.upcomingVisits.length > 0 ? (
+                    {scheduleAvailable && row.upcomingVisits.length > 0 ? (
                       <div className="mt-4 grid gap-2 border-t border-white/[0.05] pt-4 sm:grid-cols-2">
                         {row.upcomingVisits.slice(0, 4).map((visit, visitIndex) => (
                           <div
@@ -398,11 +390,15 @@ function HqMembershipsContent() {
                       </div>
                     ) : (
                       <p className="mt-4 border-t border-white/[0.05] pt-4 text-xs text-muted">
-                        {row.visitsStillToBook === 0
+                        {!scheduleAvailable
+                          ? "Plan-year visit progress is unavailable until the schedule refreshes."
+                          : row.nextServiceEvidence.kind === "property_booking"
+                            ? "Check whether the Jobber property visit belongs to this plan. It does not count toward plan visits yet."
+                            : row.visitsStillToBook === 0
                           ? "This plan year is fully covered."
                           : row.schedulingIssue === "jobber_property_not_linked"
                             ? "Connect the matching Jobber property to reveal booked visits."
-                            : "No upcoming visit is booked yet. Booking the rest of the year is optional."}
+                            : "No future membership visit is linked. Check Jobber before booking."}
                       </p>
                     )}
                   </div>

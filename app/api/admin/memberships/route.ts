@@ -1,5 +1,12 @@
 import type { RecurringMembershipValueRow } from "@/lib/admin/compute-membership-yearly-value";
 import { NextResponse } from "next/server";
+import {
+  earliestLinkedPropertyBooking,
+  memberScheduleAvailable,
+  nextServiceEvidence,
+  type NextServiceEvidence,
+} from "@/lib/admin/hq-member-next-service";
+import { formatBusinessCalendarDate } from "@/lib/admin/company-business-timezone";
 import { authorizeAdminRequest } from "@/lib/admin/server-auth";
 import { computeMembershipYearlyValue } from "@/lib/admin/compute-membership-yearly-value";
 import {
@@ -62,6 +69,7 @@ export interface HqMembershipRow {
   paymentRail: "stripe_card" | "manual_cash_check";
   stripeCustomer: boolean;
   nextServiceMonth: string | null;
+  nextServiceEvidence: NextServiceEvidence;
   nextServiceDate: string | null;
   nextServiceTimeWindow: string | null;
   nextServiceSource:
@@ -291,22 +299,18 @@ export async function GET(request: Request) {
     }
 
     const referenceDate = new Date();
-    const { data: appointmentRows, error: appointmentError } =
+    const { data: appointmentRows, error: appointmentError, count: appointmentCount } =
       propertyIds.length > 0
         ? await supabase
             .from("member_appointments")
-            .select("id, property_id, external_id, service_type, scheduled_at, status, notes")
+            .select("id, property_id, external_id, service_type, scheduled_at, status, notes", { count: "exact" })
             .in("property_id", propertyIds)
             .eq("provider", AUTHORITATIVE_APPOINTMENT_PROVIDER)
             .in("provenance_state", [...AUTHORITATIVE_APPOINTMENT_PROVENANCE_STATES])
             .eq("verification_state", AUTHORITATIVE_APPOINTMENT_VERIFICATION_STATE)
             .eq("match_state", AUTHORITATIVE_APPOINTMENT_MATCH_STATE)
             .order("scheduled_at", { ascending: true })
-        : { data: [], error: null };
-
-    if (appointmentError) {
-      throw new Error(appointmentError.message);
-    }
+        : { data: [], count: 0, error: null };
 
     const appointmentsByProperty = new Map<string, MembershipAppointmentRow[]>();
     for (const row of (appointmentRows ?? []) as MembershipAppointmentRow[]) {
@@ -316,33 +320,33 @@ export async function GET(request: Request) {
     }
 
     const membershipIds = rows.map((row) => row.id);
-    const [propertyLinksResult, membershipJobLinksResult] = await Promise.all([
+    const [propertyLinksResult, membershipJobLinksResult, mirrorResult, obligationResult] = await Promise.all([
       propertyIds.length
         ? supabase
           .from("jobber_property_links")
           .select(
-            "connection_id, external_property_id, property_id, membership_id",
+            "connection_id, external_property_id, property_id, membership_id", { count: "exact" },
           )
           .eq("connection_id", JOBBER_CONNECTION_ID)
           .in("property_id", propertyIds)
           .eq("link_state", "active")
-        : Promise.resolve({ data: [], error: null }),
+        : Promise.resolve({ data: [], count: 0, error: null }),
       membershipIds.length
         ? supabase
             .from("jobber_membership_job_links")
             .select(
-              "connection_id, external_job_id, external_property_id, membership_id, property_id",
+              "connection_id, external_job_id, external_property_id, membership_id, property_id", { count: "exact" },
             )
             .in("membership_id", membershipIds)
             .eq("link_state", "active")
-        : Promise.resolve({ data: [], error: null }),
+        : Promise.resolve({ data: [], count: 0, error: null }),
+      supabase.from("jobber_visit_projections").select("last_seen_at").eq("connection_id", JOBBER_CONNECTION_ID)
+        .order("last_seen_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
+      membershipIds.length ? supabase.from("obligations").select("membership_id, target_window_start", { count: "exact" })
+        .in("membership_id", membershipIds).not("status", "in", "(completed,waived,void,credited)")
+        .gte("target_window_start", formatBusinessCalendarDate(referenceDate)).order("target_window_start", { ascending: true })
+        : Promise.resolve({ data: [], count: 0, error: null }),
     ]);
-    if (propertyLinksResult.error) {
-      throw new Error(propertyLinksResult.error.message);
-    }
-    if (membershipJobLinksResult.error) {
-      throw new Error(membershipJobLinksResult.error.message);
-    }
     const propertyLinks = (propertyLinksResult.data ?? []) as HqJobberPropertyLink[];
     const membershipJobLinks = (membershipJobLinksResult.data ??
       []) as HqJobberMembershipJobLink[];
@@ -353,15 +357,23 @@ export async function GET(request: Request) {
       ? await supabase
           .from("jobber_visit_projections")
           .select(
-            "connection_id, external_job_id, external_property_id, external_visit_id, scheduled_start, scheduled_end, title, visit_status, is_complete",
+            "connection_id, external_job_id, external_property_id, external_visit_id, scheduled_start, scheduled_end, title, visit_status, is_complete", { count: "exact" },
           )
           .eq("connection_id", JOBBER_CONNECTION_ID)
           .in("external_property_id", externalPropertyIds)
           .not("scheduled_start", "is", null)
           .order("scheduled_start", { ascending: true })
-      : { data: [], error: null };
-    if (projectionsResult.error) {
-      throw new Error(projectionsResult.error.message);
+      : { data: [], count: 0, error: null };
+    const complete = (result: { data: unknown[] | null; count: number | null; error: unknown }) =>
+      !result.error && result.count === (result.data?.length ?? 0);
+    const scheduleObservedAt = mirrorResult.error ? null : mirrorResult.data?.last_seen_at ?? null;
+    const scheduleAvailable = memberScheduleAvailable({ observedAt: scheduleObservedAt, now: referenceDate,
+      queriesComplete: [propertyLinksResult, membershipJobLinksResult, projectionsResult].every(complete) &&
+        !appointmentError && appointmentCount === (appointmentRows?.length ?? 0),
+    });
+    const windowByMembership = new Map<string, string>();
+    if (complete(obligationResult)) for (const obligation of obligationResult.data ?? []) {
+      if (!windowByMembership.has(obligation.membership_id)) windowByMembership.set(obligation.membership_id, obligation.target_window_start);
     }
     const jobberProjections = (projectionsResult.data ??
       []) as HqJobberVisitProjection[];
@@ -454,7 +466,7 @@ export async function GET(request: Request) {
               pairedJobberVisit.scheduled_end,
             )
           : null;
-      const nextServiceDate = nextScheduledAt?.slice(0, 10) ?? null;
+      const nextServiceDate = nextScheduledAt && scheduleAvailable ? formatBusinessCalendarDate(new Date(nextScheduledAt)) : null;
       const nextServiceMonth = nextServiceDate?.slice(0, 7) ?? null;
 
       const yearly = computeMembershipYearlyValue(m);
@@ -482,8 +494,17 @@ export async function GET(request: Request) {
         visitsStillToBook: progress.stillToBook,
       };
       const lifecycle = resolveMembershipLifecycle(lifecycleInput);
+      const propertyBooking = !nextScheduledAt && scheduleAvailable ? earliestLinkedPropertyBooking({
+        membershipId: m.id, propertyId: m.property_id, links: propertyLinks, projections: jobberProjections, now: referenceDate,
+      }) : null;
+      const evidence = nextServiceEvidence({
+        available: scheduleAvailable, active: lifecycle.isActive, propertyLinked: Boolean(activePropertyLink),
+        membershipVisit: nextScheduledAt ? { when: nextScheduledAt, source: nextVisit?.source ?? "paired_jobber_projection" } : null,
+        propertyVisit: propertyBooking?.scheduled_start ?? null, windowStart: windowByMembership.get(m.id) ?? null,
+        nextBillingDate: m.next_billing_date, now: referenceDate,
+      });
       const schedulingIssue =
-        lifecycle.isActive && !nextScheduledAt && progress.stillToBook !== 0
+        scheduleAvailable && lifecycle.isActive && !nextScheduledAt && progress.stillToBook !== 0
           ? activePropertyLink
             ? "no_upcoming_visit"
             : "jobber_property_not_linked"
@@ -512,6 +533,7 @@ export async function GET(request: Request) {
         paymentRail: m.payment_rail,
         stripeCustomer: Boolean(m.stripe_customer_id),
         nextServiceMonth,
+        nextServiceEvidence: evidence,
         nextServiceDate,
         nextServiceTimeWindow,
         nextServiceSource:
@@ -556,6 +578,8 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       rows: out,
+      scheduleObservedAt,
+      scheduleAvailable,
       connected: true,
       totalAddonRevenue,
       jobberConnection: jobberConnectionSummary,

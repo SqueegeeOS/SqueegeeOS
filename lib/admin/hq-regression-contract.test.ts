@@ -65,7 +65,7 @@ describe("HQ regression recovery contract", () => {
     expect(membershipApi).toContain("pairedJobberVisit?.scheduled_start");
 
     const membershipUi = projectFile("components/admin/hq-memberships-page.tsx");
-    expect(membershipUi).toContain("live Jobber link");
-    expect(membershipUi).toContain("No upcoming visit is booked yet");
+    expect(membershipUi).toContain("memberNextServiceLabel");
+    expect(membershipUi).toContain("No future membership visit is linked");
   });
 });
