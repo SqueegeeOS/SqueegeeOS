@@ -29,6 +29,10 @@ export interface MembershipMemberRow {
   visitsPerYear: number | null;
   nextServiceDate: string | null;
   nextServiceLabel: string | null;
+  /** True only for a verified upcoming appointment, not a billing/service window. */
+  hasScheduledService?: boolean;
+  /** Verified setup for the selected payment rail, including approved cash/check. */
+  paymentArrangementReady?: boolean;
   paymentStatus: StripePaymentStatus;
   cardLabel: string | null;
   paymentRail: "stripe_card" | "manual_cash_check";

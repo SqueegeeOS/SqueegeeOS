@@ -10,14 +10,14 @@ describe("existing member scheduling reminder", () => {
   it("puts members needing scheduling first and provides the existing safe scheduler", () => {
     expect(membershipsPage).toContain('"needs scheduling": 0');
     expect(membershipsPage).toContain("Scheduling reminder");
-    expect(membershipsPage).toContain("You only need one future visit booked");
+    expect(membershipsPage).toContain("A Jobber property visit is not automatically a membership visit");
     expect(membershipsPage).toContain("<ScheduleMembershipButton");
   });
 
   it("separates missing Jobber pairing from a genuinely unbooked visit", () => {
     expect(membershipsPage).toContain('"jobber_property_not_linked"');
     expect(membershipsPage).toContain("Pair in Jobber");
-    expect(membershipsPage).toContain("Jobber auto-sync on");
+    expect(membershipsPage).toContain("Jobber schedule checked");
   });
 
   it("shows current plan-year completion, bookings, and remaining visits", () => {

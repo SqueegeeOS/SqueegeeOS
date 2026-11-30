@@ -227,7 +227,7 @@ export function ProductionHealthDashboard({
       <div
         className={`rounded-2xl border px-6 py-6 ${summaryCardTone(report.onboardingSafe)}`}
       >
-        <p className={craftEyebrow}>Customer onboarding safe?</p>
+        <p className={craftEyebrow}>New customer onboarding</p>
         <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 className="font-serif text-3xl font-light text-foreground">
@@ -235,7 +235,7 @@ export function ProductionHealthDashboard({
                 ? "Ready"
                 : report.onboardingSafe === "yellow"
                   ? "Manual review"
-                  : "Do not onboard"}
+                  : "Onboarding blocked"}
             </h2>
             <p className="mt-3 max-w-3xl text-sm leading-relaxed text-muted">
               {report.summary}

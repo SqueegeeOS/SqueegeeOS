@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminPinGate } from "@/components/admin/admin-pin-gate";
 import { HqFounderNav } from "@/components/admin/hq-founder-nav";
 import { AmbientStage } from "@/components/craft/ambient-stage";
@@ -58,7 +58,7 @@ function SourceCard({ source }: { source: BusinessPulseSourceHealth }) {
       </div>
       <p className="mt-3 text-xs leading-relaxed text-white/42">{source.detail}</p>
       <p className="mt-3 text-[10px] text-white/28">
-        {source.lastEventAt ? `Last event ${dateTime(source.lastEventAt)}` : "No event yet"}
+        {source.lastEventAt ? `${source.label === "Jobber" ? "Latest visit observed" : "Last event"} ${dateTime(source.lastEventAt)}` : null}
       </p>
     </article>
   );
@@ -213,6 +213,8 @@ function MonthlyRevenueSection({
   loading: boolean;
 }) {
   const revenue = snapshot?.monthlyRevenue;
+  const workHistoryAvailable = snapshot?.coverage.jobberHistory === true;
+  const arrAvailable = snapshot?.coverage.membershipArr === true;
   const years = revenue?.years ?? [];
   const effectiveYear =
     selectedYear && years.includes(selectedYear)
@@ -221,6 +223,7 @@ function MonthlyRevenueSection({
   const months = (revenue?.points ?? []).filter(
     (point) => point.year === effectiveYear,
   );
+  const revenueTracked = months.some((month) => !month.isFutureMonth && month.hasSourceCoverage);
   const yearTotal = months.reduce(
     (sum, month) => sum + (month.isFutureMonth ? 0 : month.paidRevenueCents),
     0,
@@ -252,17 +255,16 @@ function MonthlyRevenueSection({
       <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-[10px] uppercase tracking-[0.2em] text-accent/65">
-            Revenue + qualified ARR momentum
+            Work marked paid + membership ARR
           </p>
           <h2 className="mt-2 font-serif text-3xl text-[#f5f2eb] sm:text-4xl">
             Growth, month by month.
           </h2>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-white/42">
-            Paid Jobber revenue follows the service month. HomeAtlas ARR follows
-            the contract-signing month only after payment is verified, and cancelled
-            plans are excluded. Revenue history begins with {" "}
-            {monthYearLabel(revenue?.earliestRecordedMonth ?? null)}, and ARR
-            tracking begins with {monthYearLabel(revenue?.earliestArrMonth ?? null)}.
+            Jobber work marked paid is grouped by scheduled service month, not payment date.
+            HomeAtlas ARR uses the signing month of currently qualified plans, not past cash collected.
+            {revenue?.earliestRecordedMonth ? ` Jobber history begins in ${monthYearLabel(revenue.earliestRecordedMonth)}.` : ""}
+            {revenue?.earliestArrMonth ? ` Qualified ARR history begins in ${monthYearLabel(revenue.earliestArrMonth)}.` : ""}
           </p>
         </div>
         <div className="flex flex-wrap gap-2" aria-label="Performance year">
@@ -283,16 +285,16 @@ function MonthlyRevenueSection({
       <div className="mt-7 grid gap-3 border-y border-white/[0.07] py-5 sm:grid-cols-3">
         <article className="rounded-2xl border border-white/[0.07] bg-black/20 p-4">
           <p className="text-[10px] uppercase tracking-[0.16em] text-white/35">
-            {effectiveYear} paid revenue
+            {effectiveYear} work marked paid
           </p>
           <p className="mt-2 font-serif text-3xl tabular-nums text-accent">
-            {loading && !snapshot ? "…" : money(yearTotal)}
+            {!snapshot && loading ? "…" : !workHistoryAvailable ? "Unavailable" : revenueTracked ? money(yearTotal) : "Not tracked"}
           </p>
           <div className="mt-3">
-            <ComparisonBadge comparison={revenueYearOverYear} />
+            {workHistoryAvailable && revenueTracked ? <ComparisonBadge comparison={revenueYearOverYear} /> : null}
           </div>
           <p className="mt-3 text-[10px] text-white/30">
-            {paidJobs} unique paid Jobber jobs
+            {workHistoryAvailable && revenueTracked ? `${paidJobs} unique Jobber jobs marked paid` : "No confirmed coverage for this year."}
           </p>
         </article>
         <article className="rounded-2xl border border-white/[0.07] bg-black/20 p-4">
@@ -302,7 +304,9 @@ function MonthlyRevenueSection({
           <p className="mt-2 font-serif text-3xl tabular-nums text-[#f5f2eb]">
             {loading && !snapshot
               ? "…"
-              : arrTrackedInYear
+              : !arrAvailable
+                ? "Unavailable"
+                : arrTrackedInYear
                 ? money(arrAdded)
                 : "Not tracked"}
           </p>
@@ -326,7 +330,7 @@ function MonthlyRevenueSection({
             ARR-qualified members
           </p>
           <p className="mt-2 font-serif text-3xl tabular-nums text-[#f5f2eb]">
-            {membershipsSold}
+            {!snapshot && loading ? "…" : !arrAvailable ? "Unavailable" : arrTrackedInYear ? membershipsSold : "Not tracked"}
           </p>
           <p className="mt-3 text-xs leading-relaxed text-white/38">
             {arrTrackedInYear
@@ -364,7 +368,7 @@ function MonthlyRevenueSection({
                     : "No data"}
                 </p>
                 <p className="mt-1 text-[9px] uppercase tracking-[0.12em] text-white/25">
-                  Paid revenue
+                  Work marked paid
                 </p>
                 <div
                   className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/[0.06]"
@@ -380,7 +384,7 @@ function MonthlyRevenueSection({
                     ? "Not included in totals"
                     : month.hasSourceCoverage
                     ? `${month.paidJobs} paid ${month.paidJobs === 1 ? "job" : "jobs"}`
-                    : "Before Jobber history"}
+                    : workHistoryAvailable ? "Before Jobber history" : "Jobber history unavailable"}
                 </p>
                 <div className="mt-4 border-t border-white/[0.06] pt-3">
                   <div className="flex items-baseline justify-between gap-2">
@@ -400,7 +404,7 @@ function MonthlyRevenueSection({
                       ? "Upcoming"
                       : month.hasArrCoverage
                         ? `${month.membershipsSold} qualified ${month.membershipsSold === 1 ? "membership" : "memberships"}`
-                        : "Before HomeAtlas ARR history"}
+                        : arrAvailable ? "Before HomeAtlas ARR history" : "ARR unavailable"}
                   </p>
                   {!month.isFutureMonth &&
                   month.hasArrCoverage &&
@@ -425,18 +429,23 @@ function MonthlyRevenueSection({
 
 function PulseContent() {
   const [period, setPeriod] = useState<BusinessPulsePeriod>("current_month");
-  const [snapshot, setSnapshot] = useState<BusinessPulseSnapshot | null>(null);
+  const [storedSnapshot, setSnapshot] = useState<BusinessPulseSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [revenueYear, setRevenueYear] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const requestId = useRef(0);
+  const latestPeriod = useRef(period);
+  const snapshot = storedSnapshot?.range.preset === period ? storedSnapshot : null;
 
   const load = useCallback(async () => {
+    const requestedPeriod = latestPeriod.current;
+    const id = ++requestId.current;
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch(`/api/admin/business-pulse?period=${period}`, {
+      const response = await fetch(`/api/admin/business-pulse?period=${requestedPeriod}`, {
         headers: getAdminRequestHeaders(),
         cache: "no-store",
       });
@@ -447,22 +456,38 @@ function PulseContent() {
       if (!response.ok || !body || !("metrics" in body)) {
         throw new Error(body && "error" in body ? body.error : "Business Pulse could not load.");
       }
-      setSnapshot(body);
+      if (id === requestId.current) setSnapshot(body);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Business Pulse could not load.");
+      if (id === requestId.current) setError(loadError instanceof Error ? loadError.message : "Business Pulse could not load.");
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
-  }, [period]);
+  }, []);
 
   useEffect(() => {
     const kickoff = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(kickoff);
-  }, [load]);
+  }, [load, period]);
+
+  const selectPeriod = (next: BusinessPulsePeriod) => {
+    if (next === period) return;
+    latestPeriod.current = next;
+    requestId.current++;
+    setLoading(true);
+    setError(null);
+    setPeriod(next);
+  };
 
   useEffect(() => {
-    const timer = window.setInterval(() => void load(), 60_000);
-    return () => window.clearInterval(timer);
+    const refreshVisiblePage = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    const timer = window.setInterval(refreshVisiblePage, 60_000);
+    document.addEventListener("visibilitychange", refreshVisiblePage);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshVisiblePage);
+    };
   }, [load]);
 
   const syncJobber = useCallback(async () => {
@@ -478,7 +503,7 @@ function PulseContent() {
       if (!response.ok) {
         throw new Error(body?.error || "Jobber sync did not finish.");
       }
-      setSyncMessage("Jobber refreshed. Business Pulse is using the latest stored snapshot.");
+      setSyncMessage("Jobber sync completed. Check the mirror timestamp below for the visit observation.");
       await load();
     } catch (syncError) {
       setSyncMessage(
@@ -490,9 +515,13 @@ function PulseContent() {
   }, [load]);
 
   const metrics = snapshot?.metrics;
-  const jobCoverage = metrics?.jobsBooked
+  const coverage = snapshot?.coverage;
+  const jobLinkCoverage = coverage?.jobberWork && coverage.propertyLinks && metrics?.jobsBooked
     ? Math.round((metrics.classifiedJobs / metrics.jobsBooked) * 100)
-    : 100;
+    : null;
+  const formatMetric = (available: boolean | undefined, cents: number | undefined) =>
+    !snapshot && loading ? "…" : !available || cents === undefined ? "Unavailable" : money(cents);
+  const membershipRevenueAvailable = coverage?.jobberPaid && coverage.propertyLinks;
 
   return (
     <AmbientStage className="min-h-screen px-4 py-8 text-foreground sm:px-6 sm:py-12">
@@ -506,12 +535,10 @@ function PulseContent() {
                 Business Pulse
               </p>
               <h1 className="mt-4 font-serif text-4xl font-light leading-[1.02] text-[#f5f2eb] sm:text-6xl">
-                Every important number. One honest view.
+                The business at a glance.
               </h1>
               <p className="mt-5 max-w-2xl text-sm leading-relaxed text-white/52 sm:text-base">
-                Jobber measures the work. Stripe confirms HomeAtlas collections.
-                HomeAtlas owns membership ARR and customer identity. Nothing is silently
-                counted twice.
+                Jobber shows scheduled work and invoice status. HomeAtlas tracks memberships and recorded payments. Work marked paid is not the same as cash in the bank.
               </p>
             </div>
             <div className="rounded-2xl border border-accent/15 bg-accent/[0.055] p-5 lg:min-w-[18rem]">
@@ -519,10 +546,10 @@ function PulseContent() {
                 Paid work value · {snapshot?.range.label ?? "period"}
               </p>
               <p className="mt-2 font-serif text-4xl text-accent">
-                {loading ? "…" : money(metrics?.paidWorkValueCents ?? 0)}
+                {formatMetric(coverage?.jobberPaid, metrics?.paidWorkValueCents)}
               </p>
               <p className="mt-2 text-xs text-white/38">
-                {metrics?.jobsMarkedPaid ?? 0} unique Jobber jobs marked paid
+                {coverage?.jobberPaid && metrics ? `${metrics.jobsMarkedPaid} unique Jobber jobs marked paid` : "Payment status not available for this period."}
               </p>
             </div>
           </div>
@@ -534,7 +561,8 @@ function PulseContent() {
               <button
                 key={option.value}
                 type="button"
-                onClick={() => setPeriod(option.value)}
+                onClick={() => selectPeriod(option.value)}
+                aria-pressed={period === option.value}
                 className={`min-h-10 rounded-full border px-4 py-2 text-[10px] uppercase tracking-[0.15em] transition ${period === option.value ? "border-accent/40 bg-accent/[0.1] text-accent" : "border-white/10 text-white/42 hover:text-white"}`}
               >
                 {option.label}
@@ -561,9 +589,18 @@ function PulseContent() {
           </div>
         </section>
 
+        {snapshot ? (
+          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-white/55" aria-live="polite">
+            <p>Dashboard checked {dateTime(snapshot.generatedAt)}</p>
+            <p className={snapshot.sources.jobber.status === "attention" ? "text-amber-200" : undefined}>
+              {snapshot.sources.jobber.status === "attention" ? "Jobber needs attention. " : ""}Jobber mirror: {snapshot.sources.jobber.lastEventAt ? dateTime(snapshot.sources.jobber.lastEventAt) : "No recent observation"}
+            </p>
+          </div>
+        ) : null}
+
         {error ? (
           <p className="mt-4 rounded-2xl border border-red-400/20 bg-red-400/[0.06] p-4 text-sm text-red-200">
-            {error}
+            {error}{snapshot ? " Showing the last loaded numbers for this period." : ""}
           </p>
         ) : null}
         {syncMessage ? (
@@ -572,33 +609,44 @@ function PulseContent() {
           </p>
         ) : null}
 
+        {snapshot?.warnings.length ? (
+          <section className="mt-10 rounded-[1.5rem] border border-amber-300/15 bg-amber-300/[0.045] p-5">
+            <p className="text-[10px] uppercase tracking-[0.18em] text-amber-200/70">Accuracy notes</p>
+            <ul className="mt-3 space-y-2 text-sm leading-relaxed text-amber-100/55">
+              {snapshot.warnings.map((warning) => (
+                <li key={warning}>• {warning}</li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
         <section className="mt-10 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <MetricCard
             label="Completed work"
-            value={loading ? "…" : money(metrics?.completedWorkValueCents ?? 0)}
-            detail={`${metrics?.jobsCompleted ?? 0} unique jobs marked complete in the service period.`}
+            value={formatMetric(coverage?.jobberWork, metrics?.completedWorkValueCents)}
+            detail={coverage?.jobberWork && metrics ? `${metrics.jobsCompleted} unique jobs marked complete in the service period.` : "Jobber schedule data required."}
           />
           <MetricCard
-            label="Booked work"
-            value={loading ? "…" : money(metrics?.bookedWorkValueCents ?? 0)}
-            detail={`${metrics?.jobsBooked ?? 0} unique jobs scheduled in the selected period.`}
+            label="Scheduled job value"
+            value={formatMetric(coverage?.jobberWork, metrics?.bookedWorkValueCents)}
+            detail={coverage?.jobberWork && metrics ? `${metrics.jobsBooked} unique jobs in the selected dates, including completed work.` : "Jobber schedule data required."}
           />
           <MetricCard
             label="Qualified membership ARR"
-            value={loading ? "…" : money(metrics?.activeArrCents ?? 0)}
-            detail={`${metrics?.activeMembers ?? 0} members with a signed contract and verified card or approved cash/check account.`}
+            value={formatMetric(coverage?.membershipArr, metrics?.activeArrCents)}
+            detail={coverage?.membershipArr && metrics ? `${metrics.activeMembers} currently qualified plans; not filtered by period.` : "Membership and agreement data required."}
             accent
           />
           <MetricCard
             label="Qualified membership MRR"
-            value={loading ? "…" : money(Math.round((metrics?.activeArrCents ?? 0) / 12))}
+            value={formatMetric(coverage?.membershipArr, metrics ? Math.round(metrics.activeArrCents / 12) : undefined)}
             detail="Qualified active ARR divided by 12; normalized run rate, not cash collected this month."
             accent
           />
           <MetricCard
             label="Qualified ARR added"
-            value={loading ? "…" : money(metrics?.arrAddedCents ?? 0)}
-            detail={`${metrics?.membershipsSold ?? 0} qualified memberships signed during this period; cancelled plans are excluded.`}
+            value={formatMetric(coverage?.membershipArr, metrics?.arrAddedCents)}
+            detail={coverage?.membershipArr && metrics ? `${metrics.membershipsSold} currently qualified plans signed during this period.` : "Membership and agreement data required."}
             accent
           />
         </section>
@@ -618,39 +666,39 @@ function PulseContent() {
                   Revenue composition
                 </p>
                 <h2 className="mt-2 font-serif text-3xl text-[#f5f2eb]">
-                  Membership work without pretending
+                  Membership-linked work
                 </h2>
               </div>
               <span className="rounded-full border border-white/10 px-3 py-1.5 text-[10px] text-white/42">
-                {jobCoverage}% job-link coverage
+                {jobLinkCoverage === null ? "No link coverage to show" : `${jobLinkCoverage}% job-link coverage`}
               </span>
             </div>
             <div className="mt-7 grid gap-3 sm:grid-cols-3">
               <MetricCard
                 label="Membership-linked paid"
-                value={money(metrics?.membershipPaidWorkValueCents ?? 0)}
+                value={formatMetric(membershipRevenueAvailable, metrics?.membershipPaidWorkValueCents)}
                 detail="Paid Jobber work whose property is actively linked to a membership."
                 accent
               />
               <MetricCard
                 label="Not membership-linked"
-                value={money(metrics?.unclassifiedPaidWorkValueCents ?? 0)}
-                detail="Not assumed to be one-time until the Jobber property link proves it."
+                value={formatMetric(membershipRevenueAvailable, metrics?.unclassifiedPaidWorkValueCents)}
+                detail="No active membership property link found. This does not establish one-time work."
               />
               <MetricCard
                 label="HomeAtlas collected"
-                value={money(metrics?.homeAtlasMembershipCollectedCents ?? 0)}
-                detail="Confirmed membership/add-on ledger collections; reconciliation only, not added again."
+                value={formatMetric(coverage?.collections, metrics?.homeAtlasMembershipCollectedCents)}
+                detail="Recorded membership collections and confirmed add-on checkout payments; not added to Jobber totals."
               />
             </div>
             <div className="mt-6 h-2 overflow-hidden rounded-full bg-white/[0.06]">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-accent/70 to-[#f5e8c2] transition-[width] duration-700"
-                style={{ width: `${jobCoverage}%` }}
+                style={{ width: `${jobLinkCoverage ?? 0}%` }}
               />
             </div>
             <p className="mt-3 text-xs leading-relaxed text-white/35">
-              Link coverage is what turns “probably a member” into an auditable membership revenue split.
+              A linked property can still have separately booked work; this split is by property link, not by contract.
             </p>
           </article>
 
@@ -660,10 +708,10 @@ function PulseContent() {
             </p>
             <h2 className="mt-2 font-serif text-3xl text-[#f5f2eb]">Lead source mix</h2>
             <p className="mt-3 text-sm text-white/42">
-              {metrics?.leads ?? 0} leads entered HomeAtlas during this period.
+              {coverage?.leads && metrics ? `${metrics.leads} leads entered HomeAtlas during this period.` : "Lead intake data unavailable."}
             </p>
             <div className="mt-6 space-y-3">
-              {(snapshot?.leadMix ?? []).length > 0 ? (
+              {coverage?.leads && (snapshot?.leadMix ?? []).length > 0 ? (
                 snapshot?.leadMix.map((source) => (
                   <div key={source.source} className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-black/20 px-4 py-3">
                     <span className="text-sm text-white/58">{source.source.replaceAll("_", " ")}</span>
@@ -672,7 +720,7 @@ function PulseContent() {
                 ))
               ) : (
                 <p className="rounded-xl border border-dashed border-white/10 p-4 text-sm text-white/35">
-                  No leads were recorded in this period.
+                  {coverage?.leads ? "No leads were recorded in this period." : "Lead source mix could not be confirmed."}
                 </p>
               )}
             </div>
@@ -692,27 +740,16 @@ function PulseContent() {
               : null}
           </div>
           <p className="mt-3 text-xs text-white/30">
-            Dashboard refreshes every 60 seconds. Jobber also feeds HomeAtlas through webhooks and the scheduled reconciliation job.
+            While this tab is open, the dashboard checks stored data once a minute. Jobber updates separately through webhooks and the scheduled reconciliation job.
           </p>
         </section>
-
-        {snapshot?.warnings.length ? (
-          <section className="mt-10 rounded-[1.5rem] border border-amber-300/15 bg-amber-300/[0.045] p-5">
-            <p className="text-[10px] uppercase tracking-[0.18em] text-amber-200/70">Accuracy notes</p>
-            <ul className="mt-3 space-y-2 text-sm leading-relaxed text-amber-100/55">
-              {snapshot.warnings.map((warning) => (
-                <li key={warning}>• {warning}</li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
 
         <section className="mt-12 grid gap-5 xl:grid-cols-2">
           <article className="rounded-[2rem] border border-white/[0.08] bg-black/20 p-5 sm:p-7">
             <p className="text-[10px] uppercase tracking-[0.2em] text-accent/65">Jobber drill-down</p>
             <h2 className="mt-2 font-serif text-2xl text-[#f5f2eb]">Recent work in period</h2>
             <div className="mt-5 space-y-2">
-              {(snapshot?.recentJobs ?? []).slice(0, 10).map((job) => (
+              {(coverage?.jobberWork ? snapshot?.recentJobs ?? [] : []).slice(0, 10).map((job) => (
                 <div key={job.externalJobId} className="grid gap-2 rounded-xl border border-white/[0.07] bg-white/[0.02] p-4 sm:grid-cols-[1fr_auto] sm:items-center">
                   <div>
                     <p className="text-sm text-[#f5f2eb]">{job.customerName}</p>
@@ -723,13 +760,13 @@ function PulseContent() {
                   <div className="sm:text-right">
                     <p className="font-serif text-xl text-[#f5f2eb]">{money(job.amountCents)}</p>
                     <p className="text-[9px] uppercase tracking-[0.12em] text-white/32">
-                      {job.invoiceStatus} · {job.membershipAssociated ? "member-linked" : "unclassified"}
+                      {job.invoiceStatus === "permission_hidden" ? "Invoice status unavailable" : job.invoiceStatus} · {coverage?.propertyLinks ? (job.membershipAssociated ? "member-linked" : "unclassified") : "link data unavailable"}
                     </p>
                   </div>
                 </div>
               ))}
-              {!snapshot?.recentJobs.length ? (
-                <p className="rounded-xl border border-dashed border-white/10 p-4 text-sm text-white/35">No Jobber work in this period.</p>
+              {!coverage?.jobberWork || !snapshot?.recentJobs.length ? (
+                <p className="rounded-xl border border-dashed border-white/10 p-4 text-sm text-white/35">{coverage?.jobberWork ? "No Jobber work in this period." : "Jobber work is unavailable."}</p>
               ) : null}
             </div>
           </article>
@@ -738,7 +775,7 @@ function PulseContent() {
             <p className="text-[10px] uppercase tracking-[0.2em] text-accent/65">Membership drill-down</p>
             <h2 className="mt-2 font-serif text-2xl text-[#f5f2eb]">Contracts signed in period</h2>
             <div className="mt-5 space-y-2">
-              {(snapshot?.recentMembershipSales ?? []).slice(0, 10).map((sale) => (
+              {(coverage?.membershipArr ? snapshot?.recentMembershipSales ?? [] : []).slice(0, 10).map((sale) => (
                 <div key={sale.membershipId} className="flex items-center justify-between gap-4 rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
                   <div>
                     <p className="text-sm text-[#f5f2eb]">{sale.customerName}</p>
@@ -747,8 +784,8 @@ function PulseContent() {
                   <p className="font-serif text-xl text-accent">{money(sale.annualizedValueCents)} ARR</p>
                 </div>
               ))}
-              {!snapshot?.recentMembershipSales.length ? (
-                <p className="rounded-xl border border-dashed border-white/10 p-4 text-sm text-white/35">No membership contracts were signed in this period.</p>
+              {!coverage?.membershipArr || !snapshot?.recentMembershipSales.length ? (
+                <p className="rounded-xl border border-dashed border-white/10 p-4 text-sm text-white/35">{coverage?.membershipArr ? "No currently qualified plans were signed in this period." : "Membership data is unavailable."}</p>
               ) : null}
             </div>
           </article>

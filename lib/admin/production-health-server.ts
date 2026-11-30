@@ -24,7 +24,7 @@ import { isStripeServerEnabled } from "@/lib/stripe/config";
 import { getStripePublishableKey } from "@/lib/stripe/client";
 import { isStripeLiveMode, resolveStripeKeyMode } from "@/lib/stripe/mode";
 import { normalizeToSqueegeeKingTier } from "@/lib/membership/tier-config";
-import { isMembershipActive } from "@/lib/membership/membership-status";
+import { hasManualPaymentApproval } from "@/lib/membership/membership-lifecycle-resolver";
 import { VISIT_MEDIA_BUCKET } from "@/lib/field-records/visit-field-record";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -509,7 +509,7 @@ function runStripeChecks(): ProductionHealthSection {
           ? "red"
           : "green",
       mockEnabled
-        ? "ALLOW_MOCK_PAYMENT=true — disable before Customer #2"
+        ? "Mock payment mode is enabled; live card setup is not ready"
         : !stripeEnabled
           ? "Stripe disabled — mock activation path is available"
           : "Mock payment mode disabled",
@@ -719,6 +719,35 @@ async function runAgreementChecks(
   return sectionFromChecks("agreement", "Agreement signing", checks);
 }
 
+type PaymentHealthFields = Parameters<typeof hasManualPaymentApproval>[0] & {
+  stripe_customer_id?: string | null;
+};
+
+export function summarizeActivePaymentSetups(rows: PaymentHealthFields[]) {
+  let approvedManual = 0;
+  let cardsReady = 0;
+  let missingCardSetup = 0;
+  let missingManualApproval = 0;
+  let missingStripeReferences = 0;
+
+  for (const row of rows) {
+    if (row.status !== "active") continue;
+    if (row.payment_rail === "manual_cash_check") {
+      if (hasManualPaymentApproval(row)) approvedManual++;
+      else missingManualApproval++;
+      continue;
+    }
+    const stripeReferencesReady = Boolean(
+      row.stripe_customer_id?.trim() && row.stripe_payment_method_id?.trim(),
+    );
+    if (!stripeReferencesReady) missingStripeReferences++;
+    if (stripeReferencesReady && row.payment_setup_completed_at?.trim()) cardsReady++;
+    else missingCardSetup++;
+  }
+
+  return { approvedManual, cardsReady, missingCardSetup, missingManualApproval, missingStripeReferences };
+}
+
 async function runSalesBillingChecks(
   supabase: SupabaseClient,
 ): Promise<ProductionHealthSection> {
@@ -731,7 +760,7 @@ async function runSalesBillingChecks(
   const { data: activeMemberships, error } = await supabase
     .from("memberships")
     .select(
-      "id, stripe_customer_id, stripe_payment_method_id, visit_price, membership_enrollment_savings, sales_tier",
+      "id, status, payment_rail, manual_payment_approved_at, manual_payment_approved_by, payment_setup_completed_at, stripe_customer_id, stripe_payment_method_id, visit_price, membership_enrollment_savings, sales_tier",
     )
     .eq("status", "active");
 
@@ -744,7 +773,7 @@ async function runSalesBillingChecks(
     const fallback = await supabase
       .from("memberships")
       .select(
-        "id, stripe_customer_id, stripe_payment_method_id, visit_price, sales_tier",
+        "id, status, payment_rail, manual_payment_approved_at, manual_payment_approved_by, payment_setup_completed_at, stripe_customer_id, stripe_payment_method_id, visit_price, sales_tier",
       )
       .eq("status", "active");
     if (fallback.error) throw new Error(fallback.error.message);
@@ -754,9 +783,7 @@ async function runSalesBillingChecks(
     }));
   }
 
-  const missingStripe = memberships.filter(
-    (row) => !row.stripe_customer_id || !row.stripe_payment_method_id,
-  );
+  const payment = summarizeActivePaymentSetups(memberships);
   const missingVisitPrice = memberships.filter(
     (row) => row.visit_price == null || Number(row.visit_price) <= 0,
   );
@@ -769,11 +796,12 @@ async function runSalesBillingChecks(
     schemaCheck("billing-table", "Billing charges table", billingTable),
     check(
       "sales-missing-stripe",
-      "Active memberships missing Stripe IDs",
-      missingStripe.length === 0 ? "green" : "yellow",
-      missingStripe.length === 0
-        ? "All active memberships have Stripe customer + payment method"
-        : `${missingStripe.length} active membership(s) missing Stripe IDs`,
+      "Stripe records for active card accounts",
+      payment.missingStripeReferences === 0 ? "green" : "yellow",
+      payment.missingStripeReferences === 0
+        ? "No missing Stripe references for active card accounts"
+        : `${payment.missingStripeReferences} active card account(s) missing a Stripe customer or saved method`,
+      "Cash/check accounts do not need Stripe references.",
     ),
     check(
       "sales-missing-visit-price",
@@ -832,7 +860,7 @@ async function runIntegrityChecks(
   const { data: memberships, error: membershipError } = await supabase
     .from("memberships")
     .select(
-      "id, property_id, homeowner_id, status, sales_tier, visit_price, payment_setup_completed_at, stripe_payment_method_id, presentation_id, agreement_id",
+      "id, property_id, homeowner_id, status, sales_tier, visit_price, payment_setup_completed_at, stripe_customer_id, stripe_payment_method_id, payment_rail, manual_payment_approved_at, manual_payment_approved_by, presentation_id, agreement_id",
     )
     .in("status", ["active", "pending_payment"]);
 
@@ -841,9 +869,10 @@ async function runIntegrityChecks(
   }
 
   const rows = memberships ?? [];
-  const activeRows = rows.filter((row) =>
-    isMembershipActive(row as { status: string; payment_setup_completed_at: string | null }),
-  );
+  // Do not filter with lifecycle readiness; that would hide active rows
+  // precisely because their payment arrangement has an integrity problem.
+  const activeRows = rows.filter((row) => row.status === "active");
+  const payment = summarizeActivePaymentSetups(activeRows);
   const membershipIds = rows.map((row) => row.id as string);
   const presentationIds = [
     ...new Set(
@@ -924,10 +953,6 @@ async function runIntegrityChecks(
     ),
   );
 
-  const missingCard = activeRows.filter(
-    (row) =>
-      !row.payment_setup_completed_at || !row.stripe_payment_method_id,
-  );
   const zeroObligations = activeRows.filter(
     (row) => (obligationCounts.get(row.id as string) ?? 0) === 0,
   );
@@ -970,11 +995,13 @@ async function runIntegrityChecks(
     ),
     check(
       "integrity-card-on-file",
-      "Active memberships with card on file",
-      missingCard.length === 0 ? "green" : "red",
-      missingCard.length === 0
-        ? "All active memberships have payment setup completed"
-        : `${missingCard.length} active membership(s) missing card on file`,
+      "Active membership payment setup",
+      payment.missingCardSetup + payment.missingManualApproval === 0 ? "green" : "red",
+      `${payment.cardsReady} card setup(s) complete · ${payment.approvedManual} approved cash/check account(s)`,
+      [
+        payment.missingCardSetup > 0 ? `${payment.missingCardSetup} active card account(s) need payment setup` : null,
+        payment.missingManualApproval > 0 ? `${payment.missingManualApproval} active cash/check account(s) need approval` : null,
+      ].filter(Boolean).join(" · ") || "This checks saved payment arrangements, not automatic charging.",
     ),
     check(
       "integrity-obligations",
@@ -1024,7 +1051,7 @@ export function resolveOnboardingSafe(
   if (blockers.length > 0) {
     return {
       status: "red",
-      summary: `Do not onboard Customer #2 — ${blockers.join(", ")}.`,
+      summary: `Do not onboard new customers until these checks are resolved: ${blockers.join(", ")}. This does not change existing memberships or billing settings.`,
     };
   }
 

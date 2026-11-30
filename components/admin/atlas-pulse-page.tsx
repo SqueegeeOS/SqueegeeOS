@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdminPinGate } from "@/components/admin/admin-pin-gate";
 import { HqFounderNav } from "@/components/admin/hq-founder-nav";
 import { AmbientStage } from "@/components/craft/ambient-stage";
@@ -43,6 +43,8 @@ function formatDate(value: string | null): string {
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    timeZone: "America/Los_Angeles",
+    timeZoneName: "short",
   });
 }
 
@@ -499,7 +501,10 @@ function AtlasPulseContent() {
   const [searchResult, setSearchResult] =
     useState<AtlasPulseUniversalSearchResult | null>(null);
 
+  const requestSequence = useRef(0);
   const load = useCallback(async () => {
+    const request = ++requestSequence.current;
+    setLoading(true);
     setError(null);
     try {
       const response = await fetch("/api/admin/activation", {
@@ -512,18 +517,28 @@ function AtlasPulseContent() {
       if (!response.ok || !body) {
         throw new Error(body?.error ?? "Atlas Pulse could not load");
       }
-      setData(body);
+      if (request === requestSequence.current) setData(body);
     } catch (loadError) {
-      setError(
+      if (request === requestSequence.current) setError(
         loadError instanceof Error ? loadError.message : "Atlas Pulse could not load",
       );
     } finally {
-      setLoading(false);
+      if (request === requestSequence.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void load();
+    const refreshVisible = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    const firstLoad = window.setTimeout(() => void load(), 0);
+    const timer = window.setInterval(refreshVisible, 60_000);
+    document.addEventListener("visibilitychange", refreshVisible);
+    return () => {
+      window.clearTimeout(firstLoad);
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshVisible);
+    };
   }, [load]);
 
   const filteredCustomers = useMemo(() => {
@@ -705,14 +720,15 @@ function AtlasPulseContent() {
     }
   };
 
-  const metrics = data
+  const count = (value: number | null) => value == null ? "Unavailable" : String(value);
+  const metrics = data?.connected
     ? [
-        { label: "Journeys", value: String(data.summary.totalJourneys) },
+        { label: data.journeyCoverage === "limited" ? "Journeys shown" : "Journeys", value: count(data.summary.totalJourneys) },
         { label: "Complete", value: String(data.summary.completedJourneys) },
         { label: "Needs action", value: String(data.summary.needsAttention), warn: true },
-        { label: "Jobber unpaired", value: String(data.summary.unpairedJobber) },
-        { label: "Need scheduling", value: String(data.summary.unscheduledMembers) },
-        { label: "Revenue radar", value: formatCurrency(data.summary.revenueRadar), accent: true },
+        { label: "Jobber unpaired", value: count(data.summary.unpairedJobber) },
+        { label: "No linked visit", value: count(data.summary.unscheduledMembers) },
+        { label: "Add-on ideas · estimated", value: data.summary.revenueRadar == null ? "Unavailable" : formatCurrency(data.summary.revenueRadar), accent: true },
       ]
     : [];
 
@@ -729,8 +745,7 @@ function AtlasPulseContent() {
                 Atlas Pulse
               </h1>
               <p className="mt-4 max-w-2xl text-sm leading-[1.7] text-muted">
-                Every customer from first contact to the next scheduled visit —
-                with one clear rescue action whenever the journey breaks.
+                See who needs a next step, which visits are actually booked, and when the source data was last checked.
               </p>
             </div>
             <button
@@ -739,21 +754,36 @@ function AtlasPulseContent() {
               disabled={loading}
               className={craftSecondaryButton}
             >
-              Refresh live data
+              {loading ? "Refreshing…" : "Refresh data"}
             </button>
           </div>
         </MotionReveal>
 
-        {loading ? <LoadingDashboard /> : null}
+        {loading && !data ? <LoadingDashboard /> : null}
 
-        {!loading && error ? (
+        {error ? (
           <div className="mb-6 rounded-2xl border border-red-500/25 bg-red-500/[0.06] px-5 py-4 text-sm text-red-200">
-            {error}
+            {error}{data?.connected ? " Showing the last successful snapshot." : ""}
           </div>
         ) : null}
 
-        {!loading && data ? (
+        {data ? (
           <div className="space-y-8">
+            <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted" aria-live="polite">
+              <p>Dashboard checked {formatDate(data.loadedAt)}</p>
+              <p>Jobber visit mirror: {formatDate(data.jobberLastVisitObservedAt)}</p>
+            </div>
+            {data.dataNotes.length > 0 ? (
+              <div className="rounded-2xl border border-amber-500/20 bg-amber-500/[0.04] px-5 py-4">
+                <p className={craftEyebrow}>Activation notes</p>
+                <ul className="mt-2 space-y-1 text-xs leading-relaxed text-amber-100/80">
+                  {data.dataNotes.map((note) => (
+                    <li key={note}>· {note}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
             <section aria-labelledby="atlas-live-systems">
               <div className="mb-3 flex items-end justify-between gap-4">
                 <div>
@@ -788,7 +818,7 @@ function AtlasPulseContent() {
                   />
                   <p className={craftEyebrow}>{metric.label}</p>
                   <p
-                    className={`mt-2 font-serif text-3xl font-light tabular-nums ${
+                    className={`mt-2 font-serif text-2xl font-light tabular-nums ${
                       metric.warn && Number(metric.value) > 0
                         ? "text-amber-200"
                         : metric.accent
@@ -802,6 +832,7 @@ function AtlasPulseContent() {
               ))}
             </div>
 
+            {data.connected ? (<>
             <GlassCard as="section" tone="elevated" padding="lg" rim motion="none">
               <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
                 <div>
@@ -943,7 +974,7 @@ function AtlasPulseContent() {
                   <div className="rounded-[1.65rem] border border-border/80 bg-background/35 p-8 text-center">
                     <p className="text-sm text-muted">
                       {filter === "attention"
-                        ? "No customer journeys need rescue."
+                        ? data.journeyCoverage === "limited" ? "No known issues in the journeys shown." : "No known issues in this queue."
                         : "No journeys match this view yet."}
                     </p>
                   </div>
@@ -951,20 +982,7 @@ function AtlasPulseContent() {
               </div>
             </section>
 
-            {data.dataNotes.length > 0 ? (
-              <div className="rounded-2xl border border-amber-500/20 bg-amber-500/[0.04] px-5 py-4">
-                <p className={craftEyebrow}>Activation notes</p>
-                <ul className="mt-2 space-y-1 text-xs leading-relaxed text-amber-100/80">
-                  {data.dataNotes.map((note) => (
-                    <li key={note}>· {note}</li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-
-            <p className="text-xs text-muted/60">
-              Live snapshot loaded {formatDate(data.loadedAt)}
-            </p>
+            </>) : null}
           </div>
         ) : null}
       </div>

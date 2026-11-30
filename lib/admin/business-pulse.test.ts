@@ -108,7 +108,12 @@ describe("Business Pulse", () => {
           charged_at: "2026-08-10T19:00:00.000Z",
         },
       ],
-      addons: [],
+      addons: [
+        { status: "completed", payment_status: "record_only", amount_charged_cents: 9000, service_date: "2026-08-12" },
+        { status: "paid", payment_status: "record_only", amount_charged_cents: 9200, service_date: "2026-08-12" },
+        { status: "paid", payment_status: "paid", amount_charged_cents: 2500, service_date: "2026-07-30", customer_approved_at: "2026-08-12T17:00:00.000Z" },
+        { status: "paid", payment_status: "paid", amount_charged_cents: 4000, service_date: "2026-08-10", customer_approved_at: "2026-09-12T17:00:00.000Z" },
+      ],
       leads: [
         { source: "website", submitted_at: "2026-08-04T17:00:00.000Z" },
         { source: "facebook_lead_ad", submitted_at: "2026-08-06T17:00:00.000Z" },
@@ -124,7 +129,7 @@ describe("Business Pulse", () => {
     expect(snapshot.metrics.jobsBooked).toBe(2);
     expect(snapshot.metrics.paidWorkValueCents).toBe(40_000);
     expect(snapshot.metrics.membershipPaidWorkValueCents).toBe(40_000);
-    expect(snapshot.metrics.homeAtlasMembershipCollectedCents).toBe(40_000);
+    expect(snapshot.metrics.homeAtlasMembershipCollectedCents).toBe(42_500);
     expect(snapshot.metrics.bookedWorkValueCents).toBe(70_000);
     expect(snapshot.metrics.activeArrCents).toBe(80_000);
     expect(snapshot.metrics.arrAddedCents).toBe(80_000);

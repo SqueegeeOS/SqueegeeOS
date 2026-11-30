@@ -119,6 +119,8 @@ export interface BusinessPulseAddonRow {
   status: string;
   amount_charged_cents: number;
   service_date: string;
+  payment_status?: string;
+  customer_approved_at?: string | null;
 }
 
 export interface BusinessPulseLeadRow {
@@ -152,9 +154,19 @@ export interface BusinessPulseSourceHealth {
   detail: string;
 }
 
+export type BusinessPulseCoverage = Record<
+  "jobberWork" | "jobberPaid" | "jobberHistory" | "propertyLinks" | "membershipArr" | "collections" | "leads", boolean
+>;
+
+export const COMPLETE_PULSE_COVERAGE: BusinessPulseCoverage = {
+  jobberWork: true, jobberPaid: true, jobberHistory: true, propertyLinks: true,
+  membershipArr: true, collections: true, leads: true,
+};
+
 export interface BusinessPulseSnapshot {
   generatedAt: string;
   source: "supabase" | "unavailable";
+  coverage: BusinessPulseCoverage;
   range: BusinessPulseRange;
   metrics: {
     paidWorkValueCents: number;
@@ -605,6 +617,13 @@ export function buildMonthlyPaidRevenue(
   });
 }
 
+export const JOBBER_MIRROR_STALE_AFTER_MS = 45 * 60 * 1000;
+
+function jobberMirrorIsRecent(lastObservedAt: string | null, now: Date) {
+  const age = lastObservedAt ? now.getTime() - Date.parse(lastObservedAt) : NaN;
+  return Number.isFinite(age) && age >= 0 && age <= JOBBER_MIRROR_STALE_AFTER_MS;
+}
+
 export function buildBusinessPulseSnapshot(input: {
   range: BusinessPulseRange;
   now?: Date;
@@ -623,8 +642,13 @@ export function buildBusinessPulseSnapshot(input: {
   stripeProcessingErrors: number;
   goHighLevelConfigured: boolean;
   warnings?: string[];
+  coverage?: BusinessPulseCoverage;
+  stripeReadFailed?: boolean;
 }): BusinessPulseSnapshot {
   const now = input.now ?? new Date();
+  const coverage = input.coverage ?? COMPLETE_PULSE_COVERAGE;
+  const mirrorRecent = jobberMirrorIsRecent(input.jobberLastSyncedAt, now);
+  const homeAtlasComplete = coverage.membershipArr && coverage.propertyLinks && coverage.collections && coverage.leads;
   const onBookMemberships = input.memberships.filter(
     (row) => Boolean(row.agreement_id) && !isCancelled(row.status),
   );
@@ -693,7 +717,13 @@ export function buildBusinessPulseSnapshot(input: {
       0,
     );
   const addonCollectedCents = input.addons
-    .filter((addon) => ["paid", "completed", "charged"].includes(addon.status))
+    .filter((addon) => {
+      // A record-only add-on may be labeled paid without a verified checkout receipt.
+      const approved = Date.parse(addon.customer_approved_at ?? "");
+      return addon.payment_status === "paid" &&
+        approved >= Date.parse(input.range.startUtc) &&
+        approved < Date.parse(input.range.endUtc);
+    })
     .reduce((sum, addon) => sum + Number(addon.amount_charged_cents ?? 0), 0);
   const leadCounts = new Map<string, number>();
   for (const lead of input.leads) {
@@ -705,7 +735,7 @@ export function buildBusinessPulseSnapshot(input: {
     .sort((a, b) => b.count - a.count || a.source.localeCompare(b.source));
   const nowIso = now.toISOString();
   const warnings = [...(input.warnings ?? [])];
-  if (unclassifiedJobs > 0) {
+  if (coverage.jobberWork && coverage.propertyLinks && unclassifiedJobs > 0) {
     warnings.push(
       `${unclassifiedJobs} of ${jobs.length} Jobber jobs in this period are not linked to a HomeAtlas membership property, so their member versus one-time split remains unclassified.`,
     );
@@ -719,6 +749,7 @@ export function buildBusinessPulseSnapshot(input: {
   return {
     generatedAt: nowIso,
     source: "supabase",
+    coverage,
     range: input.range,
     metrics: {
       paidWorkValueCents,
@@ -750,9 +781,9 @@ export function buildBusinessPulseSnapshot(input: {
       unclassifiedJobs,
     },
     monthlyRevenue: buildMonthlyBusinessPerformance({
-      jobs: input.historicalJobs ?? input.jobs,
-      memberships: input.memberships,
-      agreements: input.agreements,
+      jobs: coverage.jobberHistory ? (input.historicalJobs ?? input.jobs) : [],
+      memberships: coverage.membershipArr ? input.memberships : [],
+      agreements: coverage.membershipArr ? input.agreements : [],
       reference: now,
     }),
     leadMix,
@@ -761,25 +792,32 @@ export function buildBusinessPulseSnapshot(input: {
     sources: {
       homeAtlas: {
         label: "HomeAtlas",
-        status: "healthy",
-        lastEventAt: nowIso,
-        detail: "Memberships, agreements, leads, and billing ledgers loaded live.",
+        status: homeAtlasComplete ? "healthy" : "attention",
+        lastEventAt: null,
+        detail: homeAtlasComplete
+          ? "Memberships, agreements, leads, and billing ledgers loaded."
+          : "Some source reads failed or were incomplete. Affected totals are unavailable.",
       },
       jobber: {
         label: "Jobber",
         status:
-          input.jobberConnectionStatus === "connected" ? "healthy" : "attention",
+          input.jobberConnectionStatus === "connected" && mirrorRecent && coverage.jobberPaid && coverage.jobberHistory
+            ? "healthy" : "attention",
         lastEventAt: input.jobberLastSyncedAt,
         detail:
-          input.jobberConnectionStatus === "connected"
-            ? "Connected; webhooks plus scheduled reconciliation feed operational totals."
-            : "Connection needs attention before Jobber totals can be trusted.",
+          input.jobberConnectionStatus !== "connected"
+            ? "Connection needs attention. Stored totals may be out of date."
+            : !mirrorRecent
+              ? "Connected, but no recent visit has been observed. Stored totals may be out of date."
+              : !coverage.jobberPaid || !coverage.jobberHistory
+                ? "Visits have synced recently, but some reporting data is incomplete or invoices are not visible."
+                : "Latest visit observation from the Jobber mirror; not a guarantee that every record is current.",
       },
       stripe: {
         label: "Stripe",
         status: !input.stripeConfigured
           ? "not_connected"
-          : input.stripeProcessingErrors > 0
+          : input.stripeReadFailed || input.stripeProcessingErrors > 0
             ? "attention"
             : input.stripeLastEventAt
               ? "healthy"
@@ -787,6 +825,8 @@ export function buildBusinessPulseSnapshot(input: {
         lastEventAt: input.stripeLastEventAt,
         detail: !input.stripeConfigured
           ? "Stripe server integration is not configured."
+          : input.stripeReadFailed
+            ? "The webhook ledger could not be read on this refresh."
           : input.stripeProcessingErrors > 0
             ? `${input.stripeProcessingErrors} webhook event${input.stripeProcessingErrors === 1 ? "" : "s"} need reconciliation.`
             : "Webhook ledger is available for HomeAtlas-controlled collections.",
@@ -808,7 +848,7 @@ export function buildBusinessPulseSnapshot(input: {
           "Unique Jobber jobs scheduled in the selected service period whose invoice is marked paid. It is not added to HomeAtlas collections.",
       },
       {
-        label: "Monthly paid revenue",
+        label: "Monthly work marked paid",
         definition:
           "Unique Jobber jobs whose invoice is marked paid, grouped by the month the service was scheduled in Pacific business time. Current-month year-over-year compares month-to-date through the same calendar day; closed months compare the full month.",
       },
@@ -818,14 +858,14 @@ export function buildBusinessPulseSnapshot(input: {
           "Stored Jobber job value for unique jobs marked complete in the selected service period, regardless of payment state.",
       },
       {
-        label: "Booked work",
+        label: "Scheduled job value",
         definition:
-          "Stored Jobber job value for unique jobs scheduled in the selected service period.",
+          "Stored value of unique jobs scheduled in the selected period, including completed work. Not a backlog or cash measure.",
       },
       {
         label: "HomeAtlas membership collected",
         definition:
-          "Successful HomeAtlas membership and add-on ledger charges. Shown as a reconciliation subset, never added to Jobber revenue.",
+          "Recorded membership collections and confirmed add-on checkout payments dated by charge or payment confirmation. May include owner-recorded cash/check; never added to Jobber work totals.",
       },
       {
         label: "ARR added",

@@ -4,6 +4,7 @@ import {
   resolveOnboardingSafe,
   resolveSignedPdfAccessCheck,
   selectSignedAgreementProbeFile,
+  summarizeActivePaymentSetups,
   tiersDisagree,
   worstStatus,
 } from "@/lib/admin/production-health-server";
@@ -32,6 +33,25 @@ describe("tiersDisagree", () => {
   });
 });
 
+describe("active membership payment health", () => {
+  it("recognizes approved cash/check as ready without claiming there is a card", () => {
+    expect(summarizeActivePaymentSetups([
+      { status: "active", payment_rail: "stripe_card", payment_setup_completed_at: "2026-11-29", stripe_customer_id: "cus_sample", stripe_payment_method_id: "pm_sample" },
+      { status: "active", payment_rail: "manual_cash_check", manual_payment_approved_at: "2026-11-29", manual_payment_approved_by: "owner" },
+      { status: "pending_payment", payment_rail: "stripe_card" },
+    ])).toEqual({ approvedManual: 1, cardsReady: 1, missingCardSetup: 0, missingManualApproval: 0, missingStripeReferences: 0 });
+  });
+
+  it("does not mask malformed active rows or substitute stale Stripe data for approval", () => {
+    expect(summarizeActivePaymentSetups([
+      { status: "active", payment_rail: "stripe_card", stripe_customer_id: "cus_sample", stripe_payment_method_id: "pm_sample" },
+      { status: "active", payment_rail: "stripe_card", payment_setup_completed_at: "2026-11-29", stripe_payment_method_id: "pm_sample" },
+      { status: "active", payment_rail: "manual_cash_check", payment_setup_completed_at: "2026-11-29", stripe_customer_id: "cus_sample", stripe_payment_method_id: "pm_sample" },
+      { status: "active", payment_rail: "manual_cash_check", manual_payment_approved_at: "2026-11-29", manual_payment_approved_by: " " },
+    ])).toEqual({ approvedManual: 0, cardsReady: 0, missingCardSetup: 2, missingManualApproval: 2, missingStripeReferences: 1 });
+  });
+});
+
 describe("resolveOnboardingSafe", () => {
   const greenSection = (id: string, title: string): ProductionHealthSection => ({
     id,
@@ -46,7 +66,8 @@ describe("resolveOnboardingSafe", () => {
       greenSection("stripe", "Stripe"),
     ]);
     expect(result.status).toBe("red");
-    expect(result.summary).toContain("Do not onboard");
+    expect(result.summary).toContain("Do not onboard new customers");
+    expect(result.summary).not.toContain("Customer #2");
   });
 
   it("blocks onboarding when customer privacy is red", () => {

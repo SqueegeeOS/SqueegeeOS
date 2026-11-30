@@ -3,9 +3,11 @@ import "server-only";
 import {
   createServerSupabaseClient,
   isSupabaseConfigured,
+  isServiceRoleConfigured,
 } from "@/lib/persistence/supabase/client";
 import {
   buildBusinessPulseSnapshot,
+  COMPLETE_PULSE_COVERAGE,
   resolveBusinessPulseRange,
   type BusinessPulseAddonRow,
   type BusinessPulseAgreementRow,
@@ -22,6 +24,25 @@ import {
 const JOB_LIMIT = 5_000;
 const HISTORICAL_JOB_LIMIT = 10_000;
 const ROW_LIMIT = 2_000;
+const PAGE_SIZE = 500;
+
+async function readPages(
+  limit: number,
+  query: (from: number, to: number) => PromiseLike<{
+    data: unknown[] | null;
+    error: { message: string } | null;
+  }>,
+) {
+  const data: unknown[] = [];
+  for (let from = 0; from <= limit; from += PAGE_SIZE) {
+    const size = Math.min(PAGE_SIZE, limit + 1 - from);
+    const page = await query(from, from + size - 1);
+    if (page.error) return { data: [], error: page.error, capped: false };
+    data.push(...(page.data ?? []));
+    if ((page.data?.length ?? 0) < size) break;
+  }
+  return { data: data.slice(0, limit), error: null, capped: data.length > limit };
+}
 
 function unavailableSnapshot(
   preset: BusinessPulsePeriod,
@@ -40,6 +61,7 @@ function unavailableSnapshot(
   return {
     generatedAt: new Date().toISOString(),
     source: "unavailable",
+    coverage: { jobberWork: false, jobberPaid: false, jobberHistory: false, propertyLinks: false, membershipArr: false, collections: false, leads: false },
     range,
     metrics: {
       paidWorkValueCents: 0,
@@ -85,22 +107,15 @@ function unavailableSnapshot(
   };
 }
 
-function latestIso(values: Array<string | null | undefined>): string | null {
-  return (
-    values
-      .filter((value): value is string => Boolean(value))
-      .sort((a, b) => b.localeCompare(a))[0] ?? null
-  );
-}
-
 export async function loadBusinessPulseSnapshot(
   preset: BusinessPulsePeriod,
 ): Promise<BusinessPulseSnapshot> {
-  if (!isSupabaseConfigured()) {
+  if (!isSupabaseConfigured() || !isServiceRoleConfigured()) {
     return unavailableSnapshot(preset, "Supabase is not configured in this environment.");
   }
 
-  const range = resolveBusinessPulseRange(preset);
+  const now = new Date();
+  const range = resolveBusinessPulseRange(preset, now);
   const supabase = createServerSupabaseClient();
   const [
     jobsResult,
@@ -115,67 +130,82 @@ export async function loadBusinessPulseSnapshot(
     latestJobberResult,
     stripeEventsResult,
   ] = await Promise.all([
-    supabase
+    readPages(JOB_LIMIT, (from, to) => supabase
       .from("jobber_visit_projections")
       .select(
         "external_job_id, external_property_id, job_number, title, client_name, scheduled_start, is_complete, job_total_cents, visit_invoice_status, source_observed_at, updated_at",
       )
+      .eq("connection_id", "squeegeeking")
+      .neq("visit_status", "REMOVED")
       .gte("scheduled_start", range.startUtc)
       .lt("scheduled_start", range.endUtc)
       .order("scheduled_start", { ascending: false })
-      .limit(JOB_LIMIT),
-    supabase
+      .order("id")
+      .range(from, to)),
+    readPages(HISTORICAL_JOB_LIMIT, (from, to) => supabase
       .from("jobber_visit_projections")
       .select(
         "external_job_id, scheduled_start, job_total_cents, visit_invoice_status",
       )
+      .eq("connection_id", "squeegeeking")
+      .neq("visit_status", "REMOVED")
       .not("scheduled_start", "is", null)
       .order("scheduled_start", { ascending: true })
-      .limit(HISTORICAL_JOB_LIMIT),
-    supabase
+      .order("id")
+      .range(from, to)),
+    readPages(ROW_LIMIT, (from, to) => supabase
       .from("memberships")
       .select(
         "id, property_id, agreement_id, status, annual_rate, visit_price, visits_per_year, payment_setup_completed_at, stripe_payment_method_id, stripe_customer_id, payment_rail, manual_payment_approved_at, manual_payment_approved_by",
       )
-      .limit(ROW_LIMIT),
-    supabase
+      .order("id")
+      .range(from, to)),
+    readPages(ROW_LIMIT, (from, to) => supabase
       .from("signed_agreements")
       .select("id, membership_id, homeowner_name, signed_at")
       .order("signed_at", { ascending: false })
-      .limit(ROW_LIMIT),
-    supabase
+      .order("id")
+      .range(from, to)),
+    readPages(ROW_LIMIT, (from, to) => supabase
       .from("jobber_property_links")
       .select("external_property_id, membership_id, property_id, link_state")
+      .eq("connection_id", "squeegeeking")
       .eq("link_state", "active")
-      .limit(ROW_LIMIT),
-    supabase
+      .order("id")
+      .range(from, to)),
+    readPages(ROW_LIMIT, (from, to) => supabase
       .from("membership_billing_charges")
       .select("status, amount, amount_collected, charged_at")
       .in("status", ["paid", "charged"])
       .gte("charged_at", range.startUtc)
       .lt("charged_at", range.endUtc)
-      .limit(ROW_LIMIT),
-    supabase
+      .order("id")
+      .range(from, to)),
+    readPages(ROW_LIMIT, (from, to) => supabase
       .from("member_addon_transactions")
-      .select("status, amount_charged_cents, service_date")
-      .gte("service_date", range.startCalendarDate)
-      .lt("service_date", range.endCalendarDateExclusive)
-      .limit(ROW_LIMIT),
-    supabase
+      .select("status, amount_charged_cents, service_date, payment_status, customer_approved_at")
+      .eq("payment_status", "paid")
+      .gte("customer_approved_at", range.startUtc)
+      .lt("customer_approved_at", range.endUtc)
+      .order("id")
+      .range(from, to)),
+    readPages(ROW_LIMIT, (from, to) => supabase
       .from("lead_intakes")
       .select("source, submitted_at")
       .gte("submitted_at", range.startUtc)
       .lt("submitted_at", range.endUtc)
-      .limit(ROW_LIMIT),
+      .order("id")
+      .range(from, to)),
     supabase
       .from("jobber_connections")
-      .select("status, last_verified_at, last_refreshed_at, updated_at")
+      .select("status")
       .eq("id", "squeegeeking")
       .maybeSingle(),
     supabase
       .from("jobber_visit_projections")
-      .select("source_observed_at, updated_at")
-      .order("source_observed_at", { ascending: false })
+      .select("last_seen_at")
+      .eq("connection_id", "squeegeeking")
+      .order("last_seen_at", { ascending: false, nullsFirst: false })
       .limit(1)
       .maybeSingle(),
     supabase
@@ -185,58 +215,41 @@ export async function loadBusinessPulseSnapshot(
       .limit(100),
   ]);
 
-  const warningEntries: Array<[string, string | undefined]> = [
-    ["Jobber jobs", jobsResult.error?.message],
-    ["Jobber historical revenue", historicalJobsResult.error?.message],
-    ["memberships", membershipsResult.error?.message],
-    ["signed agreements", agreementsResult.error?.message],
-    ["Jobber property links", propertyLinksResult.error?.message],
-    ["membership charges", billingChargesResult.error?.message],
-    ["member add-ons", addonsResult.error?.message],
-    ["lead intakes", leadsResult.error?.message],
-    ["Jobber connection", connectionResult.error?.message],
-    ["Jobber freshness", latestJobberResult.error?.message],
-    ["Stripe event ledger", stripeEventsResult.error?.message],
-  ];
-  const warnings = warningEntries
-    .filter((entry): entry is [string, string] => Boolean(entry[1]))
-    .map(([label, message]) => `${label} could not load: ${message}`);
-  if ((jobsResult.data?.length ?? 0) >= JOB_LIMIT) {
-    warnings.push(
-      `Jobber reached the ${JOB_LIMIT.toLocaleString()}-row safety limit for this period; narrow the date filter before treating totals as complete.`,
-    );
+  const pagedSources = [
+    ["Jobber jobs", jobsResult],
+    ["Jobber historical revenue", historicalJobsResult],
+    ["Memberships", membershipsResult],
+    ["Signed agreements", agreementsResult],
+    ["Jobber property links", propertyLinksResult],
+    ["Membership charges", billingChargesResult],
+    ["Member add-ons", addonsResult],
+    ["Lead intakes", leadsResult],
+  ] as const;
+  const warnings = pagedSources.flatMap(([label, result]) =>
+    result.error ? [`${label} could not load. Try refreshing.`]
+      : result.capped ? [`${label} exceeded the reporting limit; affected totals are unavailable.`]
+      : [],
+  );
+  if (connectionResult.error || latestJobberResult.error) warnings.push("Jobber sync status could not load.");
+  if (stripeEventsResult.error) warnings.push("Stripe event ledger could not load.");
+  const complete = (result: { error: unknown; capped: boolean }) => !result.error && !result.capped;
+  const hiddenInvoices = (rows: unknown[]) => (rows as BusinessPulseMonthlyJobRow[])
+    .some((row) => row.visit_invoice_status?.toUpperCase() === "PERMISSION_HIDDEN");
+  if (hiddenInvoices(jobsResult.data) || hiddenInvoices(historicalJobsResult.data)) {
+    warnings.push("Jobber invoice permissions hide payment status on some visits. Affected paid totals are unavailable.");
   }
-  if ((historicalJobsResult.data?.length ?? 0) >= HISTORICAL_JOB_LIMIT) {
-    warnings.push(
-      `Jobber historical revenue reached the ${HISTORICAL_JOB_LIMIT.toLocaleString()}-row safety limit; older monthly totals may be partial.`,
-    );
-  }
-  if (
-    [
-      membershipsResult.data?.length,
-      agreementsResult.data?.length,
-      propertyLinksResult.data?.length,
-      billingChargesResult.data?.length,
-      addonsResult.data?.length,
-      leadsResult.data?.length,
-    ].some((count) => Number(count ?? 0) >= ROW_LIMIT)
-  ) {
-    warnings.push(
-      `A HomeAtlas source reached the ${ROW_LIMIT.toLocaleString()}-row safety limit; totals may be partial for this period.`,
-    );
-  }
-
-  const connection = connectionResult.data as
-    | {
-        status: string;
-        last_verified_at: string | null;
-        last_refreshed_at: string | null;
-        updated_at: string;
-      }
-    | null;
-  const latestJobber = latestJobberResult.data as
-    | { source_observed_at: string | null; updated_at: string }
-    | null;
+  const coverage = {
+    ...COMPLETE_PULSE_COVERAGE,
+    jobberWork: complete(jobsResult),
+    jobberPaid: complete(jobsResult) && !hiddenInvoices(jobsResult.data),
+    jobberHistory: complete(historicalJobsResult) && !hiddenInvoices(historicalJobsResult.data),
+    propertyLinks: complete(propertyLinksResult) && complete(membershipsResult),
+    membershipArr: complete(membershipsResult) && complete(agreementsResult),
+    collections: complete(billingChargesResult) && complete(addonsResult),
+    leads: complete(leadsResult),
+  };
+  const connection = connectionResult.data as { status: string } | null;
+  const latestJobber = latestJobberResult.data as { last_seen_at: string | null } | null;
   const stripeEvents = (stripeEventsResult.data ?? []) as Array<{
     received_at: string;
     processing_error: string | null;
@@ -244,6 +257,9 @@ export async function loadBusinessPulseSnapshot(
 
   return buildBusinessPulseSnapshot({
     range,
+    now,
+    coverage,
+    stripeReadFailed: Boolean(stripeEventsResult.error),
     jobs: (jobsResult.data ?? []) as BusinessPulseJobRow[],
     historicalJobs: (historicalJobsResult.data ?? []) as BusinessPulseMonthlyJobRow[],
     memberships: (membershipsResult.data ?? []) as BusinessPulseMembershipRow[],
@@ -253,12 +269,7 @@ export async function loadBusinessPulseSnapshot(
     addons: (addonsResult.data ?? []) as BusinessPulseAddonRow[],
     leads: (leadsResult.data ?? []) as BusinessPulseLeadRow[],
     jobberConnectionStatus: connection?.status ?? null,
-    jobberLastSyncedAt: latestIso([
-      latestJobber?.source_observed_at,
-      latestJobber?.updated_at,
-      connection?.last_verified_at,
-      connection?.last_refreshed_at,
-    ]),
+    jobberLastSyncedAt: latestJobber?.last_seen_at ?? null,
     stripeConfigured: Boolean(
       process.env.STRIPE_SECRET_KEY?.trim() &&
         process.env.STRIPE_WEBHOOK_SECRET?.trim(),
