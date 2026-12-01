@@ -23,7 +23,8 @@ describe("Members next service evidence", () => {
     })).toEqual(upcoming);
     expect(earliestLinkedPropertyBooking({membershipId:"plan",propertyId:"home",links:[link,{...link,external_property_id:"other"}],projections:[upcoming],now})).toBeNull();
     expect(memberNextServiceLabel(nextServiceEvidence({ ...base, propertyVisit: upcoming.scheduled_start }), null))
-      .toBe("Nov 30, 2026 · Jobber property visit (plan scope unverified)");
+      .toBe("Nov 30, 2026");
+    expect(memberNextServiceLabel({kind:"property_booking",date:"2026-11-30"}, "7:00 PM")).toBe("Nov 30, 2026 · 7:00 PM");
   });
 
   it("shows a verified membership booking over the property visit and dates it in Pacific time", () => {

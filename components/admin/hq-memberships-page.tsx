@@ -63,7 +63,7 @@ function visitProgressLabel(row: HqMembershipRow): string {
   const required = row.visitsPerYear;
   if (!required) return "Annual visit count needs setup";
   const covered = row.visitsCompletedThisYear + row.visitsScheduledThisYear;
-  return `${Math.min(covered, required)} of ${required} visits completed or booked`;
+  return `${Math.min(covered, required)} of ${required} plan visits confirmed`;
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
@@ -144,6 +144,7 @@ function HqMembershipsContent() {
   const active = live.filter(
     (r) => r.status === "active" || r.status === "scheduled" || r.status === "needs scheduling",
   );
+  const propertiesWithVisit = active.filter((r) => r.nextServiceEvidence.kind === "property_booking" || r.nextServiceEvidence.kind === "membership_booking");
   const needsScheduling = live.filter((r) => r.schedulingIssue != null && r.nextServiceEvidence.kind !== "property_booking");
   const yearly = live.reduce((sum, r) => sum + (r.yearlyValue ?? 0), 0);
   const now = new Date();
@@ -275,8 +276,9 @@ function HqMembershipsContent() {
               </GlassCard>
             ) : null}
 
-            <div className="mb-10 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
+            <div className="mb-10 grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Stat label="Active" value={String(active.length)} />
+              <Stat label="Upcoming Jobber visit" value={scheduleAvailable ? String(propertiesWithVisit.length) : "—"} />
               <Stat label="Schedule review" value={scheduleAvailable ? String(needsScheduling.length) : "—"} />
               <Stat label="Yearly value" value={money(yearly)} />
               <Stat label="This month" value={thisMonth > 0 ? money(thisMonth) : "—"} />
@@ -301,10 +303,10 @@ function HqMembershipsContent() {
                       <p className="mt-1 text-sm text-muted">{row.address}</p>
                     </div>
                     <span
-                      className={`font-mono text-[11px] uppercase tracking-[0.18em] ${STATUS_TONE[row.status]}`}
+                      className={`font-mono text-[11px] uppercase tracking-[0.18em] ${row.nextServiceEvidence.kind === "property_booking" ? STATUS_TONE.scheduled : STATUS_TONE[row.status]}`}
                     >
-                      {row.status === "needs scheduling" && row.nextServiceEvidence.kind === "property_booking"
-                        ? "review property visit"
+                      {row.nextServiceEvidence.kind === "property_booking"
+                        ? "Jobber visit booked"
                         : !scheduleAvailable && (row.status === "needs scheduling" || row.status === "scheduled")
                           ? "schedule unavailable"
                           : row.status}
@@ -327,7 +329,6 @@ function HqMembershipsContent() {
                               ? "Stripe card on file"
                               : "Stripe setup needed",
                         ],
-                        ["Next service", memberNextServiceLabel(row.nextServiceEvidence, row.nextServiceTimeWindow)],
                       ] as Array<[string, string]>
                     ).map(([k, v]) => (
                       <div key={k}>
@@ -336,11 +337,22 @@ function HqMembershipsContent() {
                       </div>
                     ))}
                   </dl>
-                  <div className="mt-5 rounded-2xl border border-white/[0.06] bg-background/25 px-4 py-4">
+                  <div className={`mt-5 rounded-2xl border px-4 py-3 ${row.nextServiceEvidence.kind === "property_booking" || row.nextServiceEvidence.kind === "membership_booking" ? "border-emerald-300/25 bg-emerald-300/[0.06]" : "border-border/60 bg-background/25"}`}>
+                    <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-muted">
+                      {row.nextServiceEvidence.kind === "property_booking" ? "Upcoming Jobber booking at this property" : "Next service"}
+                    </p>
+                    <p className="mt-1 text-sm font-medium text-foreground">
+                      {memberNextServiceLabel(row.nextServiceEvidence, row.nextServiceTimeWindow)}
+                    </p>
+                    {row.nextServiceEvidence.kind === "property_booking" ? (
+                      <p className="mt-1 text-xs text-muted">Already on the calendar. Check whether it covers the plan before booking another visit.</p>
+                    ) : null}
+                  </div>
+                  <div className="mt-3 rounded-2xl border border-white/[0.06] bg-background/25 px-4 py-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <p className="text-[10px] uppercase tracking-[0.16em] text-accent/80">
-                          Current plan year
+                          Verified plan visits this year
                         </p>
                         <p className="mt-1 text-sm font-medium text-foreground/90">
                           {scheduleAvailable ? visitProgressLabel(row) : "Schedule unavailable"}
@@ -357,13 +369,13 @@ function HqMembershipsContent() {
                           </p>
                         </div>
                         <div>
-                          <p className="text-muted">Booked</p>
+                          <p className="text-muted">Linked &amp; booked</p>
                           <p className="mt-1 font-mono text-emerald-200">
                             {scheduleAvailable ? row.visitsScheduledThisYear : "—"}
                           </p>
                         </div>
                         <div>
-                          <p className="text-muted">Still to book</p>
+                          <p className="text-muted">Unconfirmed</p>
                           <p className="mt-1 font-mono text-amber-200">
                             {scheduleAvailable ? row.visitsStillToBook ?? "?" : "—"}
                           </p>
@@ -393,7 +405,7 @@ function HqMembershipsContent() {
                         {!scheduleAvailable
                           ? "Plan-year visit progress is unavailable until the schedule refreshes."
                           : row.nextServiceEvidence.kind === "property_booking"
-                            ? "Check whether the Jobber property visit belongs to this plan. It does not count toward plan visits yet."
+                            ? "The booking above is not linked to this plan yet."
                             : row.visitsStillToBook === 0
                           ? "This plan year is fully covered."
                           : row.schedulingIssue === "jobber_property_not_linked"

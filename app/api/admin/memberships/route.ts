@@ -536,7 +536,9 @@ export async function GET(request: Request) {
         nextServiceMonth,
         nextServiceEvidence: evidence,
         nextServiceDate,
-        nextServiceTimeWindow,
+        nextServiceTimeWindow: nextServiceTimeWindow ?? (propertyBooking
+          ? buildJobberPortalTimeWindow(propertyBooking.scheduled_start, propertyBooking.scheduled_end)
+          : null),
         nextServiceSource:
           nextVisit?.source ??
           (pairedJobberVisit ? "paired_jobber_projection" : null),
