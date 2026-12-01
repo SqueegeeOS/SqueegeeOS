@@ -8,6 +8,7 @@ import {
 } from "@/lib/admin/hq-member-next-service";
 import { formatBusinessCalendarDate } from "@/lib/admin/company-business-timezone";
 import { authorizeAdminRequest } from "@/lib/admin/server-auth";
+import { summarizeQualifiedMemberships } from "@/lib/admin/business-pulse";
 import { computeMembershipYearlyValue } from "@/lib/admin/compute-membership-yearly-value";
 import {
   parseTimeWindowFromNotes,
@@ -581,6 +582,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       rows: out,
+      activePlanSummary: summarizeQualifiedMemberships(rows),
       scheduleObservedAt,
       scheduleAvailable,
       connected: true,

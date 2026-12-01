@@ -312,6 +312,16 @@ function isArrQualifiedMembership(row: BusinessPulseMembershipRow): boolean {
   });
 }
 
+export function summarizeQualifiedMemberships(rows: BusinessPulseMembershipRow[]): Pick<
+  BusinessPulseSnapshot["metrics"], "activeMembers" | "activeArrCents"
+> {
+  const qualified = rows.filter(isArrQualifiedMembership);
+  return {
+    activeMembers: qualified.length,
+    activeArrCents: qualified.reduce((sum, member) => sum + yearlyValueCents(member), 0),
+  };
+}
+
 function normalizeInvoiceStatus(status: string | null): string {
   return status?.trim().toLowerCase() || "none";
 }
@@ -655,9 +665,7 @@ export function buildBusinessPulseSnapshot(input: {
   const onBookMemberships = input.memberships.filter(
     (row) => Boolean(row.agreement_id) && !isCancelled(row.status),
   );
-  const arrQualifiedMemberships = input.memberships.filter(
-    isArrQualifiedMembership,
-  );
+  const activePlanSummary = summarizeQualifiedMemberships(input.memberships);
   const onBookMembershipIds = new Set(onBookMemberships.map((row) => row.id));
   const linkedExternalPropertyIds = new Set(
     input.propertyLinks
@@ -766,15 +774,11 @@ export function buildBusinessPulseSnapshot(input: {
         paidWorkValueCents - membershipPaidWorkValueCents,
       homeAtlasMembershipCollectedCents:
         billingCollectedCents + addonCollectedCents,
-      activeArrCents: arrQualifiedMemberships.reduce(
-        (sum, membership) => sum + yearlyValueCents(membership),
-        0,
-      ),
+      ...activePlanSummary,
       arrAddedCents: recentMembershipSales.reduce(
         (sum, sale) => sum + sale.annualizedValueCents,
         0,
       ),
-      activeMembers: arrQualifiedMemberships.length,
       membershipsSold: recentMembershipSales.length,
       leads: input.leads.length,
       jobsBooked: jobs.length,

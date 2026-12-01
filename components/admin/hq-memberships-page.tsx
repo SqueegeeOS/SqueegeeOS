@@ -11,6 +11,8 @@ import { ScheduleMembershipButton } from "@/components/admin/schedule-membership
 import { AmbientStage } from "@/components/craft/ambient-stage";
 import { GlassCard } from "@/components/craft/glass-card";
 import { MotionReveal } from "@/components/craft/motion-reveal";
+import type { summarizeQualifiedMemberships } from "@/lib/admin/business-pulse";
+import { jobberHandoffHref } from "@/lib/care-operations/jobber-handoff-navigation";
 import { memberNextServiceLabel } from "@/lib/admin/hq-member-next-service";
 import { getAdminRequestHeaders } from "@/lib/admin/api-client";
 import { useAdminUnlockedState } from "@/lib/admin/use-admin-unlocked-state";
@@ -94,6 +96,7 @@ function HqMembershipsContent() {
   const [jobberConnection, setJobberConnection] =
     useState<HqJobberConnectionSummary | null>(null);
   const [scheduleAvailable, setScheduleAvailable] = useState(false);
+  const [activePlanSummary, setActivePlanSummary] = useState<ReturnType<typeof summarizeQualifiedMemberships> | null>(null);
 
   const loadMemberships = useCallback(async () => {
     setLoading(true);
@@ -105,6 +108,7 @@ function HqMembershipsContent() {
       });
       const body = (await response.json().catch(() => null)) as {
         rows?: HqMembershipRow[];
+        activePlanSummary?: ReturnType<typeof summarizeQualifiedMemberships>;
         totalAddonRevenue?: number;
         jobberConnection?: HqJobberConnectionSummary | null;
         error?: string;
@@ -115,6 +119,7 @@ function HqMembershipsContent() {
         throw new Error(`${response.status} ${detail}`);
       }
       setRows(body?.rows ?? []);
+      setActivePlanSummary(body?.activePlanSummary ?? null);
       setScheduleAvailable(body?.scheduleAvailable === true);
       setTotalAddonRevenue(body?.totalAddonRevenue ?? 0);
       setJobberConnection(body?.jobberConnection ?? null);
@@ -146,7 +151,6 @@ function HqMembershipsContent() {
   );
   const propertiesWithVisit = active.filter((r) => r.nextServiceEvidence.kind === "property_booking" || r.nextServiceEvidence.kind === "membership_booking");
   const needsScheduling = live.filter((r) => r.schedulingIssue != null && r.nextServiceEvidence.kind !== "property_booking");
-  const yearly = live.reduce((sum, r) => sum + (r.yearlyValue ?? 0), 0);
   const now = new Date();
   const thisMonth = live
     .filter((r) => {
@@ -256,7 +260,7 @@ function HqMembershipsContent() {
                       </div>
                       {row.schedulingIssue === "jobber_property_not_linked" ? (
                         <Link
-                          href="/hq/jobber?returnTo=%2Fhq%2Fmemberships"
+                          href={jobberHandoffHref(row.id, "property")}
                           className="shrink-0 text-xs text-accent underline-offset-2 hover:underline"
                         >
                           Pair in Jobber
@@ -277,10 +281,10 @@ function HqMembershipsContent() {
             ) : null}
 
             <div className="mb-10 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Stat label="Active" value={String(active.length)} />
+              <Stat label="Active plans" value={activePlanSummary ? String(activePlanSummary.activeMembers) : "—"} />
               <Stat label="Upcoming Jobber visit" value={scheduleAvailable ? String(propertiesWithVisit.length) : "—"} />
               <Stat label="Schedule review" value={scheduleAvailable ? String(needsScheduling.length) : "—"} />
-              <Stat label="Yearly value" value={money(yearly)} />
+              <Stat label="Active annual plan value" value={activePlanSummary ? money(activePlanSummary.activeArrCents / 100) : "—"} />
               <Stat label="This month" value={thisMonth > 0 ? money(thisMonth) : "—"} />
               <Stat label="Add-on revenue" value={totalAddonRevenue > 0 ? money(totalAddonRevenue) : "—"} />
               <Stat label="Bi-Annual" value={String(live.filter((r) => r.tier === "biannual").length)} />
