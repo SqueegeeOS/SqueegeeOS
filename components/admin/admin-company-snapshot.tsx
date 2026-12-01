@@ -91,6 +91,39 @@ function GrowthComparison({ growth }: { growth: ComparableJobberGrowth }) {
   );
 }
 
+export function LifetimeRevenuePlaque({
+  snapshot, loading,
+}: {
+  snapshot: BusinessPulseSnapshot | null;
+  loading: boolean;
+}) {
+  const data = snapshot?.source === "supabase" ? snapshot : null;
+  const history = data?.recordedJobberWork;
+  const total = history
+    ? formatCents(history.amountCents + (data?.reviewedHousecallWork?.amountCents ?? 0))
+    : loading ? "Loading…" : "Unavailable";
+  const pricedJobs = history
+    ? (history.jobCount + (data?.reviewedHousecallWork?.jobCount ?? 0)).toLocaleString("en-US")
+    : null;
+  const mirror = data?.sources.jobber.lastEventAt;
+  const stale = !mirror || !jobberMirrorIsRecent(mirror, new Date());
+  return (
+    <section aria-labelledby="company-lifetime-revenue" className="hq-company-plaque relative isolate mt-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 overflow-hidden rounded-2xl border border-emerald-400/20 bg-[#102723] px-4 py-3 text-[#f6f6eb] sm:px-5">
+      <div className="min-w-0">
+        <h2 id="company-lifetime-revenue" className="text-[10px] font-semibold uppercase tracking-[0.17em] text-[#efd8ae]">Lifetime recorded revenue</h2>
+        <p className="mt-1 break-words font-serif text-3xl leading-tight tracking-tight tabular-nums sm:text-4xl" aria-live="polite">{total}</p>
+        <p className="mt-1 text-xs text-emerald-100/80">
+          {pricedJobs ? `${pricedJobs} priced completed jobs · recorded history only` : "Recorded completed work, not cash collected."}
+          {pricedJobs && stale ? " · Jobber may be behind" : ""}
+        </p>
+      </div>
+      <Link href="/hq/overview" className="inline-flex min-h-11 items-center text-sm font-medium text-[#efd8ae] underline decoration-emerald-100/45 underline-offset-4">
+        View revenue breakdown <span aria-hidden className="ml-2">→</span>
+      </Link>
+    </section>
+  );
+}
+
 export function AdminCompanySnapshot({ compact = false }: { compact?: boolean } = {}) {
   const [data, setData] = useState<BusinessPulseSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -137,23 +170,7 @@ export function AdminCompanySnapshot({ compact = false }: { compact?: boolean } 
   const olderJobCount = housecall?.jobCount ?? 0;
   const total = loading ? "Loading…" : history ? formatCents(history.amountCents + olderWorkCents) : "Unavailable";
   const pricedJobs = history ? (history.jobCount + olderJobCount).toLocaleString("en-US") : null;
-  if (compact) {
-    return (
-      <section aria-labelledby="company-lifetime-revenue" className="hq-company-plaque relative isolate mt-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 overflow-hidden rounded-2xl border border-emerald-400/20 bg-[#102723] px-4 py-3 text-[#f6f6eb] sm:px-5">
-        <div className="min-w-0">
-          <h2 id="company-lifetime-revenue" className="text-[10px] font-semibold uppercase tracking-[0.17em] text-[#efd8ae]">Lifetime recorded revenue</h2>
-          <p className="mt-1 break-words font-serif text-3xl leading-tight tracking-tight tabular-nums sm:text-4xl" aria-live="polite">{total}</p>
-          <p className="mt-1 text-xs text-emerald-100/80">
-            {pricedJobs ? `${pricedJobs} priced completed jobs · recorded history only` : "Recorded completed work, not cash collected."}
-            {pricedJobs && stale ? " · Jobber may be behind" : ""}
-          </p>
-        </div>
-        <Link href="/hq/overview" className="inline-flex min-h-11 items-center text-sm font-medium text-[#efd8ae] underline decoration-emerald-100/45 underline-offset-4">
-          View revenue breakdown <span aria-hidden className="ml-2">→</span>
-        </Link>
-      </section>
-    );
-  }
+  if (compact) return <LifetimeRevenuePlaque snapshot={data} loading={loading} />;
   const firstDate = history ? sinceDate.format(new Date(
     olderJobCount && housecall
       ? Math.min(Date.parse(housecall.firstServiceAt), Date.parse(history.firstServiceAt))

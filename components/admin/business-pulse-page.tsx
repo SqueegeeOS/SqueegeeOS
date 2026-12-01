@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { LifetimeRevenuePlaque } from "@/components/admin/admin-company-snapshot";
 import { AdminPinGate } from "@/components/admin/admin-pin-gate";
 import { HqFounderNav } from "@/components/admin/hq-founder-nav";
 import { AmbientStage } from "@/components/craft/ambient-stage";
@@ -555,6 +556,8 @@ function PulseContent() {
             </div>
           </div>
         </header>
+
+        <LifetimeRevenuePlaque snapshot={storedSnapshot} loading={loading} />
 
         <section className="mt-6 flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-black/20 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap gap-2">
