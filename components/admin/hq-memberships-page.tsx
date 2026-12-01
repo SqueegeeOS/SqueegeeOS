@@ -352,7 +352,7 @@ function HqMembershipsContent() {
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <p className="text-[10px] uppercase tracking-[0.16em] text-accent/80">
-                          Verified plan visits this year
+                          Current plan year · Verified visits
                         </p>
                         <p className="mt-1 text-sm font-medium text-foreground/90">
                           {scheduleAvailable ? visitProgressLabel(row) : "Schedule unavailable"}
