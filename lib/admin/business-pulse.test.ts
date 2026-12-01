@@ -4,6 +4,7 @@ import {
   buildMonthlyBusinessPerformance,
   buildMonthlyPaidRevenue,
   resolveBusinessPulseRange,
+  summarizeQualifiedMemberships,
   type BusinessPulseMembershipRow,
 } from "./business-pulse";
 
@@ -24,6 +25,19 @@ const ACTIVE_MEMBERSHIP: BusinessPulseMembershipRow = {
 };
 
 describe("Business Pulse", () => {
+  it("qualifies the same active plan count and value for Members and Numbers", () => {
+    const rows: BusinessPulseMembershipRow[] = [
+      ACTIVE_MEMBERSHIP,
+      { ...ACTIVE_MEMBERSHIP, id: "cash", annual_rate: 600, payment_rail: "manual_cash_check",
+        stripe_payment_method_id: null, stripe_customer_id: null, payment_setup_completed_at: null,
+        manual_payment_approved_at: "2026-07-31T12:00:00.000Z", manual_payment_approved_by: "owner" },
+      { ...ACTIVE_MEMBERSHIP, id: "pending", status: "pending_payment", annual_rate: 9999,
+        stripe_payment_method_id: null, payment_setup_completed_at: null },
+      { ...ACTIVE_MEMBERSHIP, id: "cancelled", status: "cancelled", annual_rate: 12500 },
+    ];
+    expect(summarizeQualifiedMemberships(rows)).toEqual({ activeMembers: 2, activeArrCents: 140_000 });
+  });
+
   it("uses Pacific calendar boundaries for owner-facing periods", () => {
     const range = resolveBusinessPulseRange(
       "current_month",

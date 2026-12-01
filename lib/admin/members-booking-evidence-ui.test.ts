@@ -20,6 +20,7 @@ it("shows an existing Jobber booking separately from unconfirmed membership slot
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({
     scheduleAvailable: true,
+    activePlanSummary: { activeMembers: 2, activeArrCents: 112_300 },
     rows: [{
       id: "synthetic-plan",
       customerName: "Example Member",
@@ -37,6 +38,17 @@ it("shows an existing Jobber booking separately from unconfirmed membership slot
       visitsStillToBook: 2,
       planYearStart: "2026-07-14T15:00:00Z",
       planYearEnd: "2027-07-14T15:00:00Z",
+    }, {
+      id: "123e4567-e89b-42d3-a456-426614174000",
+      customerName: "Unpaired example",
+      address: "Other example property",
+      rawStatus: "active",
+      status: "needs scheduling",
+      nextServiceEvidence: { kind: "property_unpaired" },
+      schedulingIssue: "jobber_property_not_linked",
+      upcomingVisits: [],
+      planYearStart: "2026-07-14T15:00:00Z",
+      planYearEnd: "2027-07-14T15:00:00Z",
     }],
   })));
   const container = document.createElement("div");
@@ -45,11 +57,15 @@ it("shows an existing Jobber booking separately from unconfirmed membership slot
     await act(async () => root.render(createElement(MembershipsPage)));
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
     const copy = container.textContent ?? "";
+    expect(copy).toContain("Active plans2");
+    expect(copy).toContain("Active annual plan value$1,123");
     expect(copy).toContain("Jobber visit booked");
     expect(copy).toContain("Jan 14, 2027 · 9:00 AM");
     expect(copy).toContain("0 of 2 plan visits confirmed");
     expect(copy).not.toContain("No future membership visit is linked");
-    expect(copy).not.toContain("membership to review");
+    expect(copy).toContain("1 membership to review");
+    const link = [...container.querySelectorAll("a")].find((item) => item.textContent?.trim() === "Pair in Jobber");
+    expect(link?.getAttribute("href")).toBe("/hq/jobber?membership=123e4567-e89b-42d3-a456-426614174000&step=property#jobber-visits");
   } finally {
     await act(async () => root.unmount());
     vi.unstubAllGlobals();
