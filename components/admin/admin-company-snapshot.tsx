@@ -91,7 +91,7 @@ function GrowthComparison({ growth }: { growth: ComparableJobberGrowth }) {
   );
 }
 
-export function AdminCompanySnapshot() {
+export function AdminCompanySnapshot({ compact = false }: { compact?: boolean } = {}) {
   const [data, setData] = useState<BusinessPulseSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
@@ -115,13 +115,13 @@ export function AdminCompanySnapshot() {
     void refresh();
     const visible = () => { if (document.visibilityState === "visible") void refresh(); };
     document.addEventListener("visibilitychange", visible);
-    const timer = window.setInterval(visible, 60_000);
+    const timer = compact ? undefined : window.setInterval(visible, 60_000);
     return () => {
       latest?.abort();
-      window.clearInterval(timer);
+      if (timer !== undefined) window.clearInterval(timer);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, []);
+  }, [compact]);
 
   const mirror = data?.sources.jobber.lastEventAt;
   const stale = !mirror || !jobberMirrorIsRecent(mirror, new Date());
@@ -135,6 +135,25 @@ export function AdminCompanySnapshot() {
   const plans = data?.coverage.membershipArr ? data.metrics : null;
   const olderWorkCents = housecall?.amountCents ?? 0;
   const olderJobCount = housecall?.jobCount ?? 0;
+  const total = loading ? "Loading…" : history ? formatCents(history.amountCents + olderWorkCents) : "Unavailable";
+  const pricedJobs = history ? (history.jobCount + olderJobCount).toLocaleString("en-US") : null;
+  if (compact) {
+    return (
+      <section aria-labelledby="company-lifetime-revenue" className="hq-company-plaque relative isolate mt-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 overflow-hidden rounded-2xl border border-emerald-400/20 bg-[#102723] px-4 py-3 text-[#f6f6eb] sm:px-5">
+        <div className="min-w-0">
+          <h2 id="company-lifetime-revenue" className="text-[10px] font-semibold uppercase tracking-[0.17em] text-[#efd8ae]">Lifetime recorded revenue</h2>
+          <p className="mt-1 break-words font-serif text-3xl leading-tight tracking-tight tabular-nums sm:text-4xl" aria-live="polite">{total}</p>
+          <p className="mt-1 text-xs text-emerald-100/80">
+            {pricedJobs ? `${pricedJobs} priced completed jobs · recorded history only` : "Recorded completed work, not cash collected."}
+            {pricedJobs && stale ? " · Jobber may be behind" : ""}
+          </p>
+        </div>
+        <Link href="/hq/overview" className="inline-flex min-h-11 items-center text-sm font-medium text-[#efd8ae] underline decoration-emerald-100/45 underline-offset-4">
+          View revenue breakdown <span aria-hidden className="ml-2">→</span>
+        </Link>
+      </section>
+    );
+  }
   const firstDate = history ? sinceDate.format(new Date(
     olderJobCount && housecall
       ? Math.min(Date.parse(housecall.firstServiceAt), Date.parse(history.firstServiceAt))
@@ -160,10 +179,10 @@ export function AdminCompanySnapshot() {
       </div>
       <h1 id="company-snapshot" className="mt-4 font-serif text-2xl sm:text-3xl">What we’ve built</h1>
       <p className="mt-3 break-words font-serif text-[clamp(2.25rem,12vw,3rem)] leading-none tracking-tight sm:text-7xl lg:text-8xl" aria-live="polite">
-        {loading ? "…" : history ? formatCents(history.amountCents + olderWorkCents) : "Unavailable"}
+        {loading ? "…" : total}
       </p>
       <p className="mt-3 text-sm text-emerald-100/85">
-        {history ? `Recorded completed work · ${(history.jobCount + olderJobCount).toLocaleString("en-US")} priced jobs` : "Recorded completed work."}
+        {pricedJobs ? `Recorded completed work · ${pricedJobs} priced jobs` : "Recorded completed work."}
       </p>
       {growth ? <GrowthComparison growth={growth} /> : !loading && <p className="mt-5 text-xs text-emerald-100/75">Same-season comparison unavailable{stale ? " while Jobber is behind" : ""}.</p>}
       <section aria-labelledby="active-plan-value" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-100/15 px-4 py-3.5 sm:px-5">
