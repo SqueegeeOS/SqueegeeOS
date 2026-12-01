@@ -5,6 +5,7 @@ import { TechnicianIssueQueue } from "@/components/admin/technician-issue-queue"
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { AdminCompanySnapshot } from "@/components/admin/admin-company-snapshot";
 import { AdminPinGate } from "@/components/admin/admin-pin-gate";
 import { HqFounderNav } from "@/components/admin/hq-founder-nav";
 import { AmbientStage } from "@/components/craft/ambient-stage";
@@ -934,6 +935,7 @@ function TodayWorkspaceContent({
                 The real Jobber route for today, in Pacific time. Completed jobs
                 stay visible, and every customer opens back to the source record.
               </p>
+              <AdminCompanySnapshot compact />
             </div>
             <div className="flex flex-wrap gap-3">
               <Link href="/hq/technician-history" className="inline-flex min-h-11 items-center rounded-full border border-border px-5 py-3 text-sm text-accent">Job history</Link>
