@@ -4,7 +4,7 @@ import { TechnicianIssueQueue } from "@/components/admin/technician-issue-queue"
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminCompanySnapshot } from "@/components/admin/admin-company-snapshot";
 import { AdminPinGate } from "@/components/admin/admin-pin-gate";
 import { HqFounderNav } from "@/components/admin/hq-founder-nav";
@@ -779,10 +779,100 @@ function MetricCard({
   );
 }
 
-async function requestTodayData(): Promise<JobberTodayData> {
+const TODAY_REFRESH_MS = 30_000;
+
+function LiveJobElapsed({ startedAt }: { startedAt: string }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const tick = () => { if (!document.hidden) setNow(new Date()); };
+    const timer = window.setInterval(tick, 1_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, []);
+  const elapsed = technicianJobClockElapsedSeconds({ startedAt, endedAt: null }, now);
+  if (elapsed === null) return null;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return (
+    <span role="timer" aria-label="Elapsed job time" className="font-serif text-3xl tabular-nums text-emerald-200">
+      {pad(Math.floor(elapsed / 3600))}:{pad(Math.floor(elapsed / 60) % 60)}:{pad(elapsed % 60)}
+    </span>
+  );
+}
+
+function TodayFieldActivity({ data, refreshFailed }: { data: JobberTodayData; refreshFailed: boolean }) {
+  const clockAvailable = data.jobClockStatusAvailable;
+  const startedRank = (visit: JobberTodayVisit) => {
+    const { startedAt, endedAt } = visit.homeAtlasJobClock;
+    return clockAvailable && startedAt && !endedAt ? 0 : endedAt ? 2 : 1;
+  };
+  const visits = data.visits
+    .filter((visit) => visit.homeAtlasFieldAssignmentId || visit.homeAtlasJobClock.startedAt)
+    .sort((a, b) => startedRank(a) - startedRank(b));
+  return (
+    <section aria-labelledby="today-field-activity" className="mb-8 rounded-[2rem] border border-emerald-400/25 bg-emerald-950/25 p-5 sm:p-7">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className={craftEyebrow}>Technician activity</p>
+          <h2 id="today-field-activity" className="mt-2 font-serif text-3xl text-foreground">Live jobs</h2>
+        </div>
+        <p className="text-xs text-muted">Checked {formatSyncTime(data.loadedAt, data.timezone)} Pacific</p>
+      </div>
+      <p className="mt-2 text-xs text-muted">
+        {refreshFailed
+          ? "Live refresh couldn’t connect. Showing the last checked status."
+          : "Clock and photo status refresh every 30 seconds while this page is open and visible."}
+      </p>
+      {visits.length ? (
+        <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+          {visits.map((visit) => {
+            const clock = visit.homeAtlasJobClock;
+            const running = clockAvailable && clock.startedAt && !clock.endedAt;
+            const active = running && !refreshFailed;
+            const status = !clockAvailable ? "Clock status unavailable"
+              : clock.endedAt ? "Clocked out"
+              : running ? (refreshFailed ? "Open at last check" : "Clocked in")
+              : visit.isComplete ? "Jobber complete · no clock-in" : "Not clocked in";
+            const duration = technicianJobClockElapsedSeconds(clock, new Date(data.loadedAt));
+            const count = visit.homeAtlasFieldPhotoCount;
+            return (
+              <li key={visit.projectionId} className="min-w-0 rounded-2xl border border-border/80 bg-background/55 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p className={active ? "text-sm font-medium text-emerald-200" : "text-sm font-medium text-foreground"}>{status}</p>
+                  {active && clock.startedAt ? <LiveJobElapsed key={clock.startedAt} startedAt={clock.startedAt} />
+                    : clockAvailable && duration !== null ? <span className="text-sm tabular-nums text-foreground">{formatJobDuration(duration)}</span> : null}
+                </div>
+                <a href={`#${jobberTodayVisitAnchorId(visit.projectionId)}`} className="mt-2 block break-words text-sm text-foreground underline underline-offset-4">
+                  {visit.title?.trim() || visit.clientName || "Scheduled Jobber visit"}{visit.jobNumber ? ` · #${visit.jobNumber}` : ""}
+                </a>
+                <p className="mt-1 text-xs text-muted">{visit.homeAtlasAssignedTechnicianName ?? clock.startedByDisplayName ?? "Field team"} · {formatTimeRange(visit, data.timezone)} Pacific</p>
+                {clockAvailable && clock.startedAt ? (
+                  <p className="mt-2 text-xs text-muted">
+                    In {formatTime(clock.startedAt, data.timezone)}{clock.endedAt ? ` · Out ${formatTime(clock.endedAt, data.timezone)}` : ""}
+                  </p>
+                ) : null}
+                <p className="mt-1 text-xs text-muted">
+                  {!data.fieldRecordStatusAvailable || !visit.homeAtlasFieldAssignmentId ? "Field photo count unavailable"
+                    : count ? `${count} ${count === 1 ? "photo" : "photos"} uploaded` : "No field photos uploaded yet"}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="mt-4 text-sm text-muted">{clockAvailable ? "No assigned field jobs showing today." : "Field clock status is unavailable."}</p>
+      )}
+    </section>
+  );
+}
+
+async function requestTodayData(signal: AbortSignal): Promise<JobberTodayData> {
   const response = await fetch("/api/admin/care-operations/jobber/today", {
     headers: getAdminRequestHeaders(),
     cache: "no-store",
+    signal,
   });
   const body = (await response.json().catch(() => null)) as
     | (JobberTodayData & { error?: string })
@@ -806,45 +896,64 @@ function TodayWorkspaceContent({
   );
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const [readError, setReadError] = useState<string | null>(null);
+  const [refreshFailed, setRefreshFailed] = useState(false);
+  const pendingRequest = useRef<{ controller: AbortController; background: boolean } | null>(null);
+
+  const load = useCallback(async (background = false) => {
+    if (background && pendingRequest.current) return;
+    pendingRequest.current?.controller.abort();
+    const controller = new AbortController();
+    pendingRequest.current = { controller, background };
+    if (!background) {
+      setLoading(true);
+      setError(null);
+      setReadError(null);
+    }
+    const timeout = window.setTimeout(() => controller.abort(), 15_000);
     try {
-      setData(await requestTodayData());
+      const next = await requestTodayData(controller.signal);
+      if (pendingRequest.current?.controller !== controller) return;
+      setData(next);
+      setReadError(null);
+      setRefreshFailed(false);
     } catch (loadError) {
-      setError(
-        loadError instanceof Error
-          ? loadError.message
-          : "Could not load today's Jobber schedule",
-      );
+      if (pendingRequest.current?.controller !== controller) return;
+      setRefreshFailed(true);
+      if (!background) {
+        setReadError(loadError instanceof Error && !controller.signal.aborted
+          ? loadError.message : "Could not load today's Jobber schedule");
+      }
     } finally {
-      setLoading(false);
+      window.clearTimeout(timeout);
+      if (pendingRequest.current?.controller === controller) {
+        pendingRequest.current = null;
+        if (!background) setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    let active = true;
-    const initialLoad = async () => {
-      try {
-        const nextData = await requestTodayData();
-        if (active) setData(nextData);
-      } catch (loadError) {
-        if (active) {
-          setError(
-            loadError instanceof Error
-              ? loadError.message
-              : "Could not load today's Jobber schedule",
-          );
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-    void initialLoad();
+    const initial = window.setTimeout(() => void load(), 0);
     return () => {
-      active = false;
+      window.clearTimeout(initial);
+      const pending = pendingRequest.current;
+      pendingRequest.current = null;
+      pending?.controller.abort();
     };
-  }, []);
+  }, [load]);
+
+  const hasData = data !== null;
+  useEffect(() => {
+    if (!hasData || syncing || resolvingFollowUpId) return;
+    const refresh = () => { if (!document.hidden) void load(true); };
+    const timer = window.setInterval(refresh, TODAY_REFRESH_MS);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [hasData, load, syncing, resolvingFollowUpId]);
 
   const syncJobber = async () => {
     setSyncing(true);
@@ -893,6 +1002,11 @@ function TodayWorkspaceContent({
         | null;
       if (!response.ok || !body?.assessmentId) {
         throw new Error(body?.error ?? "Could not complete the field follow-up.");
+      }
+      const pending = pendingRequest.current;
+      if (pending?.background) {
+        pendingRequest.current = null;
+        pending.controller.abort();
       }
       setData((current) =>
         current
@@ -970,6 +1084,8 @@ function TodayWorkspaceContent({
             </div>
           </div>
         </MotionReveal>
+
+        {data ? <TodayFieldActivity data={data} refreshFailed={refreshFailed} /> : null}
 
         {data ? (
           <section className="mb-8 overflow-hidden rounded-[2rem] border border-border/80 bg-background/65 p-5 backdrop-blur-xl sm:p-7">
@@ -1199,9 +1315,9 @@ function TodayWorkspaceContent({
           </div>
         ) : null}
 
-        {error ? (
+        {error || readError ? (
           <div className="mb-6 flex flex-col justify-between gap-3 rounded-2xl border border-red-500/25 bg-red-500/[0.06] p-4 text-sm text-red-300 sm:flex-row sm:items-center">
-            <span>{error}</span>
+            <span>{error ?? readError}</span>
             <button
               type="button"
               onClick={() => void load()}
