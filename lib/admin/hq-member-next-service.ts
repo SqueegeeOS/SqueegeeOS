@@ -61,7 +61,7 @@ const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long", year: "num
 export function memberNextServiceLabel(evidence: NextServiceEvidence, timeWindow: string | null): string {
   switch (evidence.kind) {
     case "membership_booking": return [dateFormat.format(new Date(evidence.date+"T12:00:00Z")), timeWindow, "Membership visit"].filter(Boolean).join(" · ");
-    case "property_booking": return dateFormat.format(new Date(evidence.date+"T12:00:00Z")) + " · Jobber property visit (plan scope unverified)";
+    case "property_booking": return [dateFormat.format(new Date(evidence.date+"T12:00:00Z")), timeWindow].filter(Boolean).join(" · ");
     case "planning": return monthFormat.format(new Date(evidence.date+"T12:00:00Z")) + (evidence.basis === "billing" ? " · Billing timing, not a booking" : " · Target service window, not booked");
     case "property_unpaired": return "Jobber property not linked";
     case "no_linked_visit": return "No future visit linked";
