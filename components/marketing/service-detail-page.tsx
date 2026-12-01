@@ -155,11 +155,11 @@ export function ServiceDetailPage({ service }: { service: PublicService }) {
                 "Tell us about the property",
                 "Share the address, the care you are considering, and the best way to reach you.",
               ],
-              [
+              service.bookingSteps?.quote ?? [
                 "Review your Home Care Plan",
                 "We turn the scope and rhythm into a plan you can understand before making a decision.",
               ],
-              [
+              service.bookingSteps?.schedule ?? [
                 "Choose one-time or recurring care",
                 "Book the visit that fits now, or let a 3- or 6-month membership keep the calendar handled.",
               ],
