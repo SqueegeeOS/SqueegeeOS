@@ -602,9 +602,9 @@ function RequestFormFallback() {
           Request a free quote.
         </h1>
         <p className="mt-5 text-base leading-relaxed text-muted">
-          Request a free quote for window cleaning, gutter cleaning, pressure
-          washing, or solar panel cleaning. One-time and recurring care are
-          available for Chico homes.
+          Get a free quote for Chico window washing, gutter or solar panel cleaning,
+          pressure washing, roof moss removal, or window screen repair.
+          Ask about one-time or recurring care.
         </p>
         <p role="status" className="mt-6 text-sm text-muted">
           Loading the request form. You can also call us directly:

@@ -11,6 +11,7 @@ export interface PublicService {
   serviceType: string;
   rhythm: string;
   promise: string;
+  bookingSteps?: { quote: [string, string]; schedule: [string, string] };
   pricing?: { heading: string; description: string; factors: string[] };
   inclusions: Array<{
     title: string;
@@ -233,6 +234,10 @@ export const PUBLIC_SERVICES: PublicService[] = [
     imageAlt: "A home's eaves and roofline at dusk",
     serviceType: "Roof moss removal and treatment",
     rhythm: "One-time assessment; follow-up care if needed",
+    bookingSteps: {
+      quote: ["Review the roof quote", "We confirm which roof sections we can safely reach and whether the quote covers removal, treatment, or both."],
+      schedule: ["Schedule the roof work", "Approve the scope and book a visit. We can discuss follow-up based on the roof condition and whether moss returns."],
+    },
     promise: "Your quote identifies the roof sections, whether removal or treatment is included, and what will happen to loose debris.",
     inclusions: [
       { title: "Show us the affected slope", description: "Point out whether you see a few patches along an edge or a larger band under tree cover. Mention the roof material if you know it. No need to climb onto the roof." },
@@ -262,6 +267,10 @@ export const PUBLIC_SERVICES: PublicService[] = [
     imageAlt: "A close view of a home's window and frame",
     serviceType: "Window screen rescreening",
     rhythm: "As needed, on its own or with a window cleaning quote",
+    bookingSteps: {
+      quote: ["Review the rescreening quote", "We confirm which frames can be reused and which screens need replacement mesh."],
+      schedule: ["Schedule the rescreening", "Book the approved screen work on its own or alongside window cleaning."],
+    },
     promise: "We confirm which frames are suitable, the mesh to be replaced, and the price before you decide.",
     inclusions: [
       { title: "Torn mesh, sound frame", description: "A puncture, worn mesh, or a loose edge is a good reason to ask about rescreening. Tell us whether the frame is straight and the corners are intact so we can assess whether replacing the mesh makes sense." },

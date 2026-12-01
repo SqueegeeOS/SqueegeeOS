@@ -30,6 +30,22 @@ describe("public service discovery and quote handoff", () => {
     expect(copy).not.toMatch(/\b(?:send|include)\b[^.?!]*\b(?:a photo|photos|pictures)\b/i);
   });
 
+  it.each([
+    ["roof-moss-removal", "Schedule the roof work"],
+    ["window-screen-repair", "Schedule the rescreening"],
+    ["window-cleaning", "Choose one-time or recurring care"],
+  ])("renders the right booking step for %s", (slug, heading) => {
+    const service = PUBLIC_SERVICES.find((entry) => entry.slug === slug)!;
+    const html = renderToStaticMarkup(createElement(ServiceDetailPage, { service }));
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const steps = [...doc.querySelectorAll("ol li h3")].map((node) => node.textContent);
+    expect(steps.at(-1)).toBe(heading);
+    if (slug !== "window-cleaning") {
+      expect(steps).not.toContain("Choose one-time or recurring care");
+      expect(steps).not.toContain("Review your Home Care Plan");
+    }
+  });
+
   it.each(PUBLIC_SERVICES)("renders $slug with one heading, crawlable links, aligned schema and canonical", async (service) => {
     const path = `/services/${service.slug}`;
     const requestPath = `/request?service=${service.slug}`;
