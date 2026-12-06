@@ -33,9 +33,15 @@ const SQFT_MIN = 800;
 const SQFT_MAX = 6000;
 const SQFT_DEFAULT = 2500;
 
-type FormPhase = "form" | "transition" | "thanks";
+type FormPhase = "form" | "transition" | "quote-thanks" | "plan-thanks";
 
-function ThankYouScreen({ firstName }: { firstName: string }) {
+function ThankYouScreen({
+  firstName,
+  isPlanRequest,
+}: {
+  firstName: string;
+  isPlanRequest: boolean;
+}) {
   return (
     <motion.div
       className="customer-theme relative min-h-screen overflow-x-hidden bg-background px-5 py-28 sm:px-10 sm:py-32"
@@ -51,8 +57,9 @@ function ThankYouScreen({ firstName }: { firstName: string }) {
           Thank you, {firstName}.
         </h1>
         <p className="mt-6 text-base leading-relaxed text-muted">
-          Our team will reach out shortly to schedule your property inspection.
-          Your personalized Home Care Plan begins there.
+          {isPlanRequest
+            ? "Our team will reach out shortly to schedule your property inspection. Your personalized Home Care Plan begins there."
+            : "We received your quote request. We’ll reach out to confirm what you need and discuss your quote."}
         </p>
         <Link
           href="/"
@@ -198,7 +205,10 @@ function RequestFormFields() {
       }
 
       submissionAttemptRef.current = null;
-      setPhase("transition");
+      const isPlanRequest =
+        form.membershipTier !== null ||
+        form.servicesInterested.includes("Full Home Care Membership");
+      setPhase(isPlanRequest ? "transition" : "quote-thanks");
     } catch {
       setError("Something went wrong. Please try again.");
       submitInFlightRef.current = false;
@@ -208,8 +218,13 @@ function RequestFormFields() {
 
   const firstName = form.name.split(" ")[0] || "friend";
 
-  if (phase === "thanks") {
-    return <ThankYouScreen firstName={firstName} />;
+  if (phase === "quote-thanks" || phase === "plan-thanks") {
+    return (
+      <ThankYouScreen
+        firstName={firstName}
+        isPlanRequest={phase === "plan-thanks"}
+      />
+    );
   }
 
   return (
@@ -257,7 +272,7 @@ function RequestFormFields() {
             </p>
             <ol
               className="mt-8 grid grid-cols-3 overflow-hidden rounded-[1.4rem] border border-border bg-surface"
-              aria-label="What happens after you request a plan"
+              aria-label="What happens after you request a quote"
             >
               {[
                 ["01", "Tell us"],
@@ -582,7 +597,7 @@ function RequestFormFields() {
       <RequestPlanTransition
         appearance="customer"
         active={phase === "transition"}
-        onComplete={() => setPhase("thanks")}
+        onComplete={() => setPhase("plan-thanks")}
       />
     </>
   );
