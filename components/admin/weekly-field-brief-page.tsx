@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { AdminPinGate } from "@/components/admin/admin-pin-gate";
 import { HqFounderNav } from "@/components/admin/hq-founder-nav";
+import { SavedWeeklyBriefs } from "@/components/admin/saved-weekly-briefs";
 import { AmbientStage } from "@/components/craft/ambient-stage";
 import { getAdminRequestHeaders } from "@/lib/admin/api-client";
 import { useAdminUnlockedState } from "@/lib/admin/use-admin-unlocked-state";
@@ -130,6 +131,7 @@ export function WeeklyFieldBriefPage() {
           <button type="button" onClick={refresh} disabled={loading} className="min-h-11 rounded-full border border-emerald-200/35 px-4 text-xs font-semibold text-emerald-100 disabled:opacity-50">{loading?"Refreshing…":"Refresh brief"}</button>
         </div>
       </header>
+      <SavedWeeklyBriefs revision={revision}/>
       <section aria-label="Report week" className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-foreground/10 bg-surface-elevated px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="brief-week" className="text-xs font-semibold text-muted">Week ending</label>
