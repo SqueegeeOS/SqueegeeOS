@@ -22,7 +22,7 @@ describe("public homepage route contract", () => {
     const atlasAlias = readProjectFile("app/atlas-glass/page.tsx");
 
     expect(homepage).toContain('import { AtlasGlass }');
-    expect(homepage).toContain("<AtlasGlass />");
+    expect(homepage).toContain("<AtlasGlass content={content} />");
     expect(homepage).toContain("buildLocalBusinessJsonLd");
     expect(rightway).toContain('import { Day2Homepage }');
     expect(rightway).toContain("<Day2Homepage />");

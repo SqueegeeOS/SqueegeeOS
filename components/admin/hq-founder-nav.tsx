@@ -51,6 +51,7 @@ const MORE_NAV_GROUPS = [
     { label: "Jobber", href: ROUTES.hqJobber },
     { label: "Health", href: ROUTES.hqProductionHealth },
     { label: "Overview", href: ROUTES.hqOverview },
+    { label: "Edit website", href: "/hq/website" },
   ] },
 ] as const;
 
