@@ -1,0 +1,33 @@
+.editor { min-height: 100vh; background: #f8f4e8; color: #183426; }
+.toolbar {
+  position: sticky; top: 0; z-index: 50; display: flex; flex-wrap: wrap;
+  align-items: center; justify-content: space-between; gap: .75rem 1rem;
+  padding: .8rem clamp(1rem, 4vw, 3rem);
+  border-bottom: 1px solid #cbb890; background: #f8f4e8; box-shadow: 0 4px 24px #172d1d20;
+}
+.heading a { font-size: .9rem; text-decoration: underline; text-underline-offset: 3px; }
+.heading h1 { font-size: 1.3rem; font-weight: 750; margin: 0; }
+.heading p, .dialog p { margin: 0; font-size: .94rem; }
+.actions, .confirm { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.confirm { flex-basis: 100%; padding: .55rem; background: #ede4cd; border-radius: .45rem; }
+.toolbar button, .dialog button {
+  border: 1px solid #9e987f; border-radius: .55rem; min-height: 44px; padding: .45rem .75rem;
+  background: #fffdf6; color: #183426; font-size: .95rem; cursor: pointer;
+}
+.toolbar button:focus-visible, .dialog button:focus-visible, .dialog textarea:focus-visible { outline: 2px solid #836324; outline-offset: 3px; }
+.toolbar button:disabled { opacity: .5; cursor: not-allowed; }
+.toolbar .publish, .dialog .publish { background: #183c2c; color: #fffdf6; border-color: #183c2c; }
+.error { color: #8d2421; }
+.loading { padding: 1rem; }
+.dialog {
+  width: min(35rem, calc(100% - 1.5rem)); max-height: 86dvh; overflow: auto;
+  margin: auto; border: 1px solid #bda775; border-radius: 1rem; padding: 1.2rem;
+  background: #f8f4e8; color: #183426;
+}
+.dialog::backdrop { background: #132d22aa; }
+.dialog h2 { font-size: 1.2rem; font-weight: 750; margin: 0 0 .5rem; }
+.dialog textarea { width: 100%; border: 1px solid #9e987f; font-size: 1rem; padding: .7rem; border-radius: .55rem; resize: vertical; background: #fffdf6; }
+.photos { display: grid; grid-template-columns: repeat(auto-fit,minmax(8rem,1fr)); gap: .5rem; padding: .7rem 0; }
+.photos img { width: 100%; aspect-ratio: 5 / 3; object-fit: cover; border-radius: .3rem; }
+.photos button[aria-pressed="true"] { outline: 2px solid #183c2c; outline-offset: 2px; }
+@media (max-width: 40rem) { .actions { width: 100%; } .actions button { flex: 1; padding-inline: .35rem; } }

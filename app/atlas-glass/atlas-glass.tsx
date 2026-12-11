@@ -10,6 +10,7 @@ import { CUSTOMER_CONTACT } from "@/lib/brand/customer";
 import { AtlasLeadership } from "./atlas-leadership";
 import heroHouse from "@/public/atlas-glass/hero-house-wide.png";
 import styles from "./atlas-glass.module.css";
+import { defaultHomepageContent, homepageFieldLabels, homepagePhotos, type HomepageContent, type HomepageField } from "@/lib/marketing/homepage-content";
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
@@ -144,7 +145,18 @@ const HOMEOWNER_QUESTIONS = [
   },
 ] as const;
 
-export function AtlasGlass() {
+export function AtlasGlass({
+  content = defaultHomepageContent,
+  onEdit,
+}: {
+  content?: HomepageContent;
+  onEdit?: (field: HomepageField) => void;
+}) {
+  const heroPhoto = homepagePhotos.find((photo) => photo.key === content.photo) ?? homepagePhotos[0];
+  const editable = (field: Exclude<HomepageField, "photo">) => onEdit
+    ? <button type="button" className={styles.editableText} onClick={() => onEdit(field)}
+        aria-label={`Edit ${homepageFieldLabels[field]}`}>{content[field] || "Add text"}</button>
+    : content[field];
   const [activeIndex, setActiveIndex] = useState(0);
   const userSelectedRef = useRef(false);
   const heroRef = useRef<HTMLElement>(null);
@@ -193,11 +205,11 @@ export function AtlasGlass() {
         aria-labelledby="atlas-hero-title"
       >
         <Image
-          src={heroHouse}
-          alt="A cared-for Chico home in warm evening light"
+          src={heroPhoto.key === "home" ? heroHouse : heroPhoto.path}
+          alt={heroPhoto.alt}
           fill
           preload
-          placeholder="blur"
+          placeholder={heroPhoto.key === "home" ? "blur" : "empty"}
           quality={90}
           sizes="100vw"
           className={styles.heroImage}
@@ -218,12 +230,14 @@ export function AtlasGlass() {
               <Link href="/contact">Contact</Link>
               <Link href="/portal">Member portal</Link>
             </nav>
-            <Link href="/request" className={styles.headerCta}>Free quote</Link>
+            {onEdit
+              ? <span className={styles.headerCta}>{editable("navQuoteLabel")}</span>
+              : <Link href="/request" className={styles.headerCta}>{content.navQuoteLabel}</Link>}
             <details className={styles.mobileNav}>
               <summary>Menu <span aria-hidden="true">+</span></summary>
               <nav aria-label="Mobile navigation">
                 <Link href="/services">Services</Link>
-                <Link href="/request">Free quote</Link>
+                {onEdit ? editable("navQuoteLabel") : <Link href="/request">{content.navQuoteLabel}</Link>}
                 <Link href="/contact">Contact</Link>
                 <Link href="/portal">Member portal</Link>
               </nav>
@@ -232,23 +246,27 @@ export function AtlasGlass() {
         </header>
 
         <div className={styles.heroCopy}>
-          <p className={styles.eyebrow}>Local window cleaning &amp; exterior home care</p>
+          {onEdit && <button type="button" className={styles.editableText} onClick={() => onEdit("photo")}>Change hero photo</button>}
+          <p className={styles.eyebrow}>{editable("eyebrow")}</p>
           <h1 id="atlas-hero-title">
-            <span className={styles.heroLine}>Window Cleaning</span>{" "}
-            <span className={styles.heroSecondary}>&amp; Exterior Home Care</span>{" "}
-            <span className={styles.heroLocation}>Chico, California</span>
+            <span className={styles.heroLine}>{editable("headline")}</span>{" "}
+            <span className={styles.heroSecondary}>{editable("headlineSecondary")}</span>{" "}
+            <span className={styles.heroLocation}>{editable("location")}</span>
           </h1>
-          <p className={styles.heroTagline}>Never worry about dirty windows again.</p>
+          <p className={styles.heroTagline}>{editable("tagline")}</p>
           <p className={styles.heroBody}>
-            Interior and exterior window cleaning, gutter cleaning, pressure
-            washing, and solar panel cleaning for Chico homeowners. Book one
-            visit or choose recurring care with HomeAtlas included for members.
+            {editable("body")}
           </p>
           <div className={styles.heroActions}>
-            <Link href="/request" className={styles.primaryCta}>
-              Get your free quote <span aria-hidden="true">↗</span>
-            </Link>
-            <a href="#homeatlas-live" className={styles.secondaryCta}>Explore your member portal</a>
+            {onEdit ? <>
+              <span className={styles.primaryCta}>{editable("quoteLabel")}</span>
+              <span className={styles.secondaryCta}>{editable("portalLabel")}</span>
+            </> : <>
+              <Link href="/request" className={styles.primaryCta}>
+                {content.quoteLabel} <span aria-hidden="true">↗</span>
+              </Link>
+              <a href="#homeatlas-live" className={styles.secondaryCta}>{content.portalLabel}</a>
+            </>}
           </div>
           <div className={styles.heroTrust} aria-label="SqueegeeKing promises">
             <span><i aria-hidden="true" />Founder-led in Chico</span>
@@ -400,9 +418,7 @@ export function AtlasGlass() {
             <h2 id="care-options-title">Cleaning services<em>for your Chico home.</em></h2>
           </div>
           <p>
-            Start with the service you need today. If recurring care makes
-            sense, we shape the rhythm around your property instead of forcing
-            your home into a generic package.
+            {editable("servicesIntro")}
           </p>
         </div>
 

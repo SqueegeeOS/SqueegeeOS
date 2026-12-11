@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import { buildPublicPageMetadata } from "@/lib/marketing/page-metadata";
+import { getPublishedHomepageContent } from "@/lib/marketing/homepage-content-server";
 import { AtlasGlass } from "@/app/atlas-glass/atlas-glass";
 import {
   buildLocalBusinessJsonLd,
   serializeJsonLd,
 } from "@/lib/marketing/local-seo";
+
+export const revalidate = 60;
 
 export const metadata: Metadata = buildPublicPageMetadata({
   title: "Window Cleaning & Exterior Home Care in Chico, CA",
@@ -19,7 +22,8 @@ export const metadata: Metadata = buildPublicPageMetadata({
   },
 });
 
-export default function HomePage() {
+export default async function HomePage() {
+  const content = await getPublishedHomepageContent();
   return (
     <>
       <script
@@ -28,7 +32,7 @@ export default function HomePage() {
           __html: serializeJsonLd(buildLocalBusinessJsonLd()),
         }}
       />
-      <AtlasGlass />
+      <AtlasGlass content={content} />
     </>
   );
 }

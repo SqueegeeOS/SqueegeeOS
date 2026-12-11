@@ -567,3 +567,21 @@
   .activeMemoryPanel p { font-size: .875rem; }
   .timeline span { font-size: .75rem; }
 }
+
+.editableText {
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  text-align: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  outline: 1px dashed currentColor;
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+.editableText:focus-visible, .editableText:hover {
+  outline: 2px solid #ae8d4b;
+  outline-offset: 4px;
+}
