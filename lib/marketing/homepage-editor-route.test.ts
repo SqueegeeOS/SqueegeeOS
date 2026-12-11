@@ -47,6 +47,9 @@ describe("private homepage editor", () => {
   });
   it("rejects mutations from another site or preview environment", async () => {
     expect((await POST(request({ action: "publish", revision: 1 }, true, "https://other.example"))).status).toBe(403);
+    const crossSite = request({ action: "publish", revision: 1 });
+    crossSite.headers.set("sec-fetch-site", "cross-site");
+    expect((await POST(crossSite)).status).toBe(403);
     vi.stubEnv("VERCEL_ENV", "preview");
     expect((await POST(request({ action: "publish", revision: 1 }))).status).toBe(403);
     expect(publishHomepageDraft).not.toHaveBeenCalled();

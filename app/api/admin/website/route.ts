@@ -16,6 +16,19 @@ function isOwner(request: NextRequest) {
   return getAdminAccessMode() === "pin" && verifyAdminSessionToken(request.cookies.get(ADMIN_SESSION_COOKIE_NAME)?.value);
 }
 
+function isSameOrigin(request: NextRequest) {
+  const origin = request.headers.get("origin");
+  const fetchSite = request.headers.get("sec-fetch-site");
+  if (!origin || (fetchSite && fetchSite !== "same-origin")) return false;
+  // On Vercel the internal Next URL may use a different host/scheme from
+  // the browser. This editor is only published on the verified HQ domains.
+  if (process.env.VERCEL_ENV === "production") {
+    return origin === "https://www.squeegeeking.net" || origin === "https://squeegeeking.net";
+  }
+  const host = request.headers.get("host") ?? request.nextUrl.host;
+  return origin === `http://${host}` || origin === `https://${host}`;
+}
+
 export async function GET(request: NextRequest) {
   if (!isOwner(request)) return reply({ error: "Unlock HQ to open the website editor." }, 401);
   try { return reply(await getHomepageEditorState()); }
@@ -24,7 +37,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   if (!isOwner(request)) return reply({ error: "Unlock HQ to edit the website." }, 401);
-  if (request.headers.get("origin") !== request.nextUrl.origin ||
+  if (!isSameOrigin(request) ||
       !/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") ?? "")) {
     return reply({ error: "This change must come from the HQ editor." }, 403);
   }
