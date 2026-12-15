@@ -161,17 +161,16 @@ export function EnrollmentHandoffPage({
   const [reminderPhone, setReminderPhone] = useState("");
   const [previewComplete, setPreviewComplete] = useState(false);
 
-  function openStripeCheckout(value: unknown): boolean {
-    if (typeof value !== "string") return false;
+  function safeStripeCheckout(value: unknown): string | null {
+    if (typeof value !== "string") return null;
     try {
       const url = new URL(value);
       if (url.protocol !== "https:" || url.hostname !== "checkout.stripe.com") {
-        return false;
+        return null;
       }
-      window.location.assign(url.href);
-      return true;
+      return url.href;
     } catch {
-      return false;
+      return null;
     }
   }
 
@@ -243,7 +242,17 @@ export function EnrollmentHandoffPage({
             : "Your signature could not be safely recorded.",
         );
       }
-      if (openStripeCheckout(result?.paymentUrl)) return;
+      const paymentUrl = safeStripeCheckout(result?.paymentUrl);
+      if (paymentUrl && status.paymentRail !== "manual_cash_check") {
+        setStatus((previous) => ({
+          ...previous,
+          status: "payment_sent",
+          agreementComplete: true,
+          signingAvailable: false,
+          paymentUrl,
+        }));
+        return;
+      }
       const statusResponse = await fetch(
         `/api/enrollment/${encodeURIComponent(token)}`,
         { cache: "no-store" },
@@ -304,6 +313,16 @@ export function EnrollmentHandoffPage({
       : "next";
   const manualPayment = status.paymentRail === "manual_cash_check";
   const nativeSigning = status.signatureProvider === "homeatlas_native";
+  const stripeUrl = safeStripeCheckout(status.paymentUrl);
+  const cardStep = !manualPayment && !status.paymentComplete &&
+    (status.agreementComplete || (previewMode && previewComplete));
+  const confirmingCard = paymentResult === "success" && !previewMode;
+
+  useEffect(() => {
+    if (cardStep && !initialStatus.agreementComplete) {
+      document.getElementById("card-step-heading")?.focus();
+    }
+  }, [cardStep, initialStatus.agreementComplete]);
 
   return (
     <main className="relative min-h-dvh overflow-hidden bg-[#08100c] px-5 pb-10 pt-20 text-[#f6f1e7] sm:px-8 sm:py-16">
@@ -328,9 +347,36 @@ export function EnrollmentHandoffPage({
             </div>
           ) : null}
           <p className="text-sm text-[#b8cdbf]">Hey {status.customerFirstName}.</p>
+          {cardStep ? (
+            <section aria-labelledby="card-step-heading" className="mt-4 rounded-2xl border border-emerald-300/30 bg-emerald-300/[0.08] p-5">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-100">Step 2 of 2 · Agreement signed</p>
+              <h1 id="card-step-heading" tabIndex={-1} className="mt-2 font-serif text-3xl text-white">
+                {confirmingCard ? "Confirming your card…" : "Add your card to finish enrollment"}
+              </h1>
+              <p className="mt-3 text-sm leading-relaxed text-white/80">
+                {confirmingCard
+                  ? "We’re waiting for Stripe to confirm your saved card. You don’t need to sign again."
+                  : "Your signature is saved. Your plan isn’t active until you save a card on Stripe. You won’t be charged for adding it."}
+              </p>
+              {!confirmingCard && stripeUrl && !previewMode ? (
+                <a href={stripeUrl} className="mt-5 flex min-h-14 w-full items-center justify-center rounded-xl bg-[#f4efe6] px-4 text-center text-sm font-bold text-[#173f32] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8cdbf]">
+                  Add my card securely
+                </a>
+              ) : previewMode ? (
+                <button type="button" disabled className="mt-5 min-h-14 w-full rounded-xl bg-[#f4efe6] px-4 text-sm font-bold text-[#173f32]">
+                  Add my card securely (preview only)
+                </button>
+              ) : !confirmingCard ? (
+                <p role="status" className="mt-4 text-sm leading-relaxed text-white/80">
+                  Your card setup link is unavailable or has expired. Reply to your SqueegeeKing enrollment email for a fresh link. No need to sign again.
+                </p>
+              ) : null}
+            </section>
+          ) : (
           <h1 className="mt-3 font-serif text-4xl font-light leading-[1.05] sm:text-5xl">
             Your home-care plan is ready.
           </h1>
+          )}
           <p className="mt-5 text-sm leading-relaxed text-white/52">
             {status.propertyAddress} · {status.planName} · {status.cadence}
           </p>
@@ -377,7 +423,7 @@ export function EnrollmentHandoffPage({
             </div>
           )}
 
-          {!nativeSigning ? <ol className="mt-8">
+          {!nativeSigning && !cardStep ? <ol className="mt-8">
             <Step
               label="Clear agreement"
               detail={
@@ -409,7 +455,7 @@ export function EnrollmentHandoffPage({
             />
           </ol> : null}
 
-          {nativeSigning && !status.agreementComplete ? (
+          {nativeSigning && !status.agreementComplete && !previewComplete ? (
             <section className="mt-8 border-t border-white/[0.08] pt-7" aria-labelledby="signature-heading">
               {previewMode ? (
                 <div className="mb-7 rounded-2xl border border-[#b8cdbf]/30 bg-[#b8cdbf]/[0.08] px-4 py-3 text-sm text-[#e6eee8]">
@@ -427,13 +473,15 @@ export function EnrollmentHandoffPage({
                 </a>
               )}
               <p className="text-[9px] font-semibold uppercase tracking-[0.2em] text-[#b8cdbf]/75">
-                One last thing
+                {manualPayment ? "Agreement" : "Step 1 of 2"}
               </p>
               <h2 id="signature-heading" className="mt-2 font-serif text-3xl font-light text-white">
                 Sign here.
               </h2>
               <p className="mt-2 text-xs leading-relaxed text-white/48">
-                Draw your signature in the white box. That&apos;s it.
+                {manualPayment
+                  ? "Draw your signature in the white box."
+                  : "Draw your signature in the white box. Next, you’ll save a card securely on Stripe to finish enrollment."}
               </p>
               <div className="mt-5">
                 <AgreementSignaturePad
@@ -517,7 +565,7 @@ export function EnrollmentHandoffPage({
             </p>
           ) : null}
 
-          {previewComplete ? (
+          {cardStep ? null : previewComplete ? (
             <div className="flex min-h-14 w-full items-center justify-center rounded-2xl border border-emerald-300/25 bg-emerald-300/[0.07] px-5 text-center text-sm font-bold text-emerald-100">
               Test complete · this is exactly where the customer finishes
             </div>
@@ -528,7 +576,7 @@ export function EnrollmentHandoffPage({
               disabled={startingSignature || !signatureDataUrl || !consentAccepted}
               className="flex min-h-14 w-full items-center justify-center rounded-2xl border border-white/15 bg-[#f4efe6] px-5 text-sm font-bold text-[#173f32] shadow-[0_14px_34px_rgba(0,0,0,0.18)] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-35"
             >
-              {startingSignature ? "Safely recording…" : previewMode ? "Finish owner test" : "Sign and accept"}
+              {startingSignature ? "Safely recording…" : manualPayment ? "Sign and accept" : "Sign and continue to card setup"}
             </button>
           ) : status.signingAvailable ? (
             <button
@@ -547,13 +595,6 @@ export function EnrollmentHandoffPage({
               className="flex min-h-14 w-full items-center justify-center rounded-2xl border border-white/15 bg-[#f4efe6] px-5 text-sm font-bold text-[#173f32] transition hover:bg-white"
             >
               Open my home
-            </a>
-          ) : status.paymentUrl ? (
-            <a
-              href={status.paymentUrl}
-              className="flex min-h-14 w-full items-center justify-center rounded-2xl border border-white/15 bg-[#f4efe6] px-5 text-sm font-bold text-[#173f32] transition hover:bg-white"
-            >
-              Continue securely on Stripe
             </a>
           ) : paymentResult === "success" ? (
             <div className="rounded-2xl border border-white/[0.09] bg-white/[0.04] px-5 py-4 text-center text-sm text-white/60">

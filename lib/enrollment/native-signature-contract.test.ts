@@ -65,11 +65,11 @@ describe("HomeAtlas native enrollment signature contract", () => {
     expect(stripe).toBeGreaterThan(save);
   });
 
-  it("hands a completed signer directly to the hosted Stripe setup page", () => {
+  it("offers a completed signer the verified Stripe setup link", () => {
     expect(route).toContain("paymentUrl: handoff.paymentUrl");
-    expect(handoff).toContain("openStripeCheckout(result?.paymentUrl)");
+    expect(handoff).toContain("safeStripeCheckout(result?.paymentUrl)");
     expect(handoff).toContain('url.hostname !== "checkout.stripe.com"');
-    expect(handoff).toContain("window.location.assign(url.href)");
+    expect(handoff).toContain("href={stripeUrl}");
   });
 
   it("does not create or send a DocuSign envelope for native packets", () => {
