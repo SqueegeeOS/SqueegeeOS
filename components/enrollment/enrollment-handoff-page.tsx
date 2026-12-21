@@ -70,7 +70,7 @@ function AgreementSummary({
               id="agreement-summary-heading"
               className="font-serif text-3xl font-light text-white"
             >
-              {money(agreement.annualTotalCents, Boolean(monthlyReview))}
+              {monthlyReview ? money(agreement.annualTotalCents, true) : money(agreement.annualTotalCents)}
             </h2>
             <p className="mt-1 text-xs text-white/42">Base annual plan</p>
           </div>
@@ -170,12 +170,14 @@ export function EnrollmentHandoffPage({
   signingResult,
   previewMode = false,
   monthlyReview: proposedReview,
+  previewAgreementHref,
 }: {
   token: string;
   initialStatus: PublicEnrollmentStatus;
   paymentResult?: string | null;
   signingResult?: string | null;
   previewMode?: boolean;
+  previewAgreementHref?: string;
   monthlyReview?: MonthlyReviewTerms;
 }) {
   const monthlyReview = previewMode ? proposedReview : undefined;
@@ -490,13 +492,13 @@ export function EnrollmentHandoffPage({
                 <p className="mb-7 rounded-2xl border border-[#b8cdbf]/30 px-4 py-3 text-sm">
                   Draft only. A final agreement PDF is not available for monthly installments.
                 </p>
-              ) : previewMode ? (
+              ) : previewMode && !previewAgreementHref ? (
                 <div className="mb-7 rounded-2xl border border-[#b8cdbf]/30 bg-[#b8cdbf]/[0.08] px-4 py-3 text-sm text-[#e6eee8]">
                   View agreement PDF <span className="block text-xs text-white/45">Opens the exact plan PDF on a real private link.</span>
                 </div>
               ) : (
                 <a
-                  href={`/api/enrollment/${encodeURIComponent(token)}/agreement`}
+                  href={previewMode ? previewAgreementHref : `/api/enrollment/${encodeURIComponent(token)}/agreement`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="mb-7 flex min-h-12 items-center justify-between gap-3 rounded-2xl border border-[#b8cdbf]/30 bg-[#b8cdbf]/[0.08] px-4 text-sm font-semibold text-[#e6eee8] transition-colors hover:bg-[#b8cdbf]/[0.15] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8cdbf]"

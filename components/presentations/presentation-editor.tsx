@@ -11,7 +11,10 @@ import {
   visitRateFromPresentation,
   withComputedRates,
 } from "@/lib/presentations/calculations";
-import { defaultEnrollmentSavingsForTier } from "@/lib/membership/enrollment-savings";
+import {
+  defaultEnrollmentSavingsForTier,
+  resolveEnrollmentSavings,
+} from "@/lib/membership/enrollment-savings";
 import {
   buildExteriorWindowBreakdown,
   DEFAULT_COMPANY_SETTINGS,
@@ -208,7 +211,8 @@ export function PresentationEditor({
           tier: nextTier,
           carePlan: resizeCarePlan(prev.carePlan, nextTier),
           retailValue: nextTier === "quarterly" ? prev.retailValue : 0,
-          enrollmentSavings: defaultEnrollmentSavingsForTier(nextTier),
+          enrollmentSavings:
+            prev.enrollmentSavings === 0 ? 0 : defaultEnrollmentSavingsForTier(nextTier),
         });
       }
       if (field === "homeSqft") {
@@ -550,12 +554,12 @@ export function PresentationEditor({
 
             <EditorField
               label="Enrollment Savings"
-              hint="Per-visit savings vs one-time at enrollment. Locked into the agreement and membership at activation."
+              hint="Per-visit savings vs one-time at enrollment. Enter 0 if none. Locked into the agreement and membership at activation."
             >
               {isSigned ? (
                 <p className="text-sm text-[#888]">
                   {formatTierPrice(
-                    data.enrollmentSavings || rates.enrollmentSavings,
+                    rates.enrollmentSavings,
                   )}{" "}
                   · locked at signing
                 </p>
@@ -564,13 +568,12 @@ export function PresentationEditor({
                   type="number"
                   inputMode="decimal"
                   value={String(
-                    data.enrollmentSavings || rates.enrollmentSavings,
+                    rates.enrollmentSavings,
                   )}
                   onChange={(v) =>
                     update(
                       "enrollmentSavings",
-                      Number.parseFloat(v) ||
-                        defaultEnrollmentSavingsForTier(data.tier),
+                      resolveEnrollmentSavings(Number.parseFloat(v), data.tier),
                     )
                   }
                 />

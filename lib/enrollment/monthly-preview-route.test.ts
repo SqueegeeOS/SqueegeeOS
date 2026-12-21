@@ -1,3 +1,6 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { EnrollmentHandoffPage } from "@/components/enrollment/enrollment-handoff-page";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as review } from "@/app/api/admin/enrollment/preflight/route";
 import { POST as send } from "@/app/api/admin/enrollment-packets/route";
@@ -57,6 +60,17 @@ describe("HQ monthly installment draft entry points", () => {
     expect(result.monthlyDraft.customerView.agreementSummary.annualTotalCents).toBe(226000);
     expect(result.monthlyDraft.payments[0]).toEqual({ date: null, amountCents: 18833 });
     expect(result.monthlyDraft.payments[11]).toEqual({ date: null, amountCents: 18837 });
+    const html = renderToStaticMarkup(createElement(EnrollmentHandoffPage, {
+      token: "preview",
+      previewMode: true,
+      initialStatus: result.monthlyDraft.customerView,
+      monthlyReview: result.monthlyDraft,
+    }));
+    expect(html).toContain("First payment date: To be agreed before signing.");
+    expect(html).toContain("$188.33");
+    expect(html).toContain("$188.37");
+    expect(html).toContain("A final agreement PDF is not available");
+    expect(html).not.toContain('href="/api/enrollment/');
     expect(stubs.load).not.toHaveBeenCalled();
     expect(stubs.readiness).not.toHaveBeenCalled();
   });

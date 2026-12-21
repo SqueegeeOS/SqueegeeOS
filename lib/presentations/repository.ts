@@ -95,6 +95,7 @@ function normalizePresentation(data: PresentationData): PresentationData {
     overrideTier: data.overrideTier,
     visitRateOverrides: data.visitRateOverrides,
     retailValue: data.retailValue,
+    enrollmentSavings: data.enrollmentSavings,
     twoStory,
     includeScreens,
     includeInterior,

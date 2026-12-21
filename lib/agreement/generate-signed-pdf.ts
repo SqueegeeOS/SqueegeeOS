@@ -1,10 +1,10 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import fs from "fs";
+import { resolveEnrollmentSavings } from "@/lib/membership/enrollment-savings";
 import path from "path";
 import {
   ADDON_DISCOUNT_FINE_PRINT,
   agreementTemplateFilename,
-  memberVsOneTimePremium,
   normalizeToSqueegeeKingTier,
   planNameForAgreement,
   SQUEEGEEKING_TIERS,
@@ -303,15 +303,14 @@ async function buildProgrammaticAgreement(
     });
   }
 
-  const enrollmentSavings =
-    input.enrollmentSavings && input.enrollmentSavings > 0
-      ? input.enrollmentSavings
-      : memberVsOneTimePremium(skTier);
+  const reimbursementClause = membershipCancellationReimbursementClause(
+    resolveEnrollmentSavings(input.enrollmentSavings, skTier),
+  );
 
   layout.drawHeading("Terms — Cancellation");
   layout.drawParagraph(
     input.enrollmentDisclosures?.cancellationSummary ??
-      membershipCancellationReimbursementClause(enrollmentSavings),
+      (reimbursementClause || "Cancel with 30 days written notice."),
     { size: 8, lineHeight: 12 },
   );
   if (input.enrollmentDisclosures) {

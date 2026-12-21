@@ -180,7 +180,10 @@ export function buildEnrollmentDocumentSnapshot(input: {
       salesContext: input.salesContext,
       homeSolicitationNoticeDays: input.homeSolicitationNoticeDays,
       renewalSummary: ENROLLMENT_RENEWAL_SUMMARY,
-      cancellationSummary: `${membershipCancellationReimbursementClause(savings)} Cancel with 30 days written notice using the email or online cancellation method shown in the agreement. Any additional California home-solicitation cancellation right controls during its applicable period.`,
+      cancellationSummary: [
+        membershipCancellationReimbursementClause(savings),
+        "Cancel with 30 days written notice using the email or online cancellation method shown in the agreement. Any additional California home-solicitation cancellation right controls during its applicable period.",
+      ].filter(Boolean).join(" "),
       rateChangeSummary: ENROLLMENT_RATE_CHANGE_SUMMARY,
       billingSummary:
         input.paymentRail === "manual_cash_check"
