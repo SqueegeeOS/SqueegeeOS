@@ -15,7 +15,8 @@ export function resolveEnrollmentSavings(
   value: number | null | undefined,
   tier: SqueegeeKingTierId | string,
 ): number {
-  if (typeof value === "number" && value > 0) {
+  // An explicit zero means no savings; only a missing or invalid value defaults.
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
     return Math.round(value * 100) / 100;
   }
   return defaultEnrollmentSavingsForTier(tier);

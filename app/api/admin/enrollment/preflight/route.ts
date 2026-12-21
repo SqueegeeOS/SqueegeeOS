@@ -8,6 +8,13 @@ import { getEnrollmentReadiness } from "@/lib/enrollment/readiness";
 import { parseEnrollmentSubmission } from "@/lib/enrollment/submission";
 import { getEnrollmentRecipientGate } from "@/lib/enrollment/release-control";
 
+import {
+  previewMonthlyInstallments, monthlyDraftBillingSummary, monthlyDraftBillingConsent,
+} from "@/lib/enrollment/monthly-installments";
+
+import { buildPublicEnrollmentAgreementSummary } from "@/lib/enrollment/public-agreement-summary";
+import type { PublicEnrollmentStatus } from "@/lib/enrollment/public-status";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -52,6 +59,57 @@ export async function POST(request: Request) {
         parsed.value.homeSolicitationNoticeDays,
       paymentRail: parsed.value.paymentRail,
     });
+    if (Object.hasOwn(body, "monthlyFirstChargeDate")) {
+      if (actor.kind !== "admin") {
+        return NextResponse.json({ error: "Monthly installment review is limited to HQ." }, { status: 403 });
+      }
+      if (parsed.value.paymentRail !== "stripe_card") {
+        return NextResponse.json({ error: "Monthly card installments require the Stripe card option." }, { status: 400 });
+      }
+      const total = snapshot.plan.visits.reduce((sum, visit) => sum + visit.priceCents, 0);
+      if (total !== snapshot.plan.annualizedValueCents) {
+        return NextResponse.json({ error: "The service visit prices must add up to the annual plan total before preview." }, { status: 400 });
+      }
+      const payments = previewMonthlyInstallments(total, body.monthlyFirstChargeDate);
+      const agreementSummary = buildPublicEnrollmentAgreementSummary(snapshot, "stripe_card");
+      const customerView: PublicEnrollmentStatus = {
+        customerFirstName: snapshot.customer.name.trim().split(/\s+/)[0] || "there",
+        maskedEmail: "the email address on file",
+        reminderPhoneLast4: snapshot.customer.phone?.replace(/\D/g, "").slice(-4) || null,
+        propertyAddress: snapshot.property.fullAddress,
+        planName: snapshot.plan.tierLabel,
+        cadence: snapshot.plan.cadence,
+        firstVisitPriceCents: snapshot.plan.firstVisitPriceCents,
+        recurringVisitPriceCents: snapshot.plan.recurringVisitPriceCents,
+        agreementSummary: {
+          ...agreementSummary,
+          paymentSummary: monthlyDraftBillingSummary,
+          visits: agreementSummary.visits.map((visit, index) => ({
+            ...visit,
+            ...(snapshot.plan.visits[index]?.notes.trim()
+              ? { notes: snapshot.plan.visits[index].notes }
+              : {}),
+          })),
+        },
+        paymentRail: "stripe_card",
+        signatureProvider: "homeatlas_native",
+        status: "signature_sent",
+        agreementComplete: false,
+        signingAvailable: true,
+        paymentComplete: false,
+        paymentUrl: null,
+        paymentUrlExpiresAt: null,
+        portalUrl: null,
+        needsHelp: false,
+        updatedAt: snapshot.createdAt,
+      };
+      return NextResponse.json({
+        monthlyDraft: {
+          payments, customerView,
+          billingConsent: monthlyDraftBillingConsent,
+        },
+      }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
+    }
     const [readiness, existingPacket] = await Promise.all([
       getEnrollmentReadiness(),
       loadEnrollmentPacketStatus(presentationId),

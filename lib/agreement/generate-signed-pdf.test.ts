@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { AgreementPdfLayout } from "./pdf-layout";
 import { PDFDocument } from "pdf-lib";
 import {
   agreementBenefitsForPdf,
@@ -53,6 +54,33 @@ describe("generateSignedPDF", () => {
     expect(bytes.byteLength).toBeGreaterThan(500);
     expect(await embeddedImageCount(bytes)).toBe(0);
   });
+  it.each([undefined, 0])(
+    "renders the correct cancellation text in the legacy PDF for savings %s",
+    async (enrollmentSavings) => {
+      const paragraph = vi.spyOn(AgreementPdfLayout.prototype, "drawParagraph");
+      try {
+        await generateEnrollmentAgreementPreviewPDF({
+          memberName: "Test Customer",
+          signedAt: "2026-07-07T01:00:00.000Z",
+          tier: "biannual",
+          agreementTier: "biannual",
+          propertyName: "Test Property",
+          monthlyPrice: 363,
+          annualPrice: 726,
+          enrollmentSavings,
+        });
+        const text = paragraph.mock.calls.map(([copy]) => copy).join(" ");
+        if (enrollmentSavings === 0) {
+          expect(text).toContain("Cancel with 30 days written notice");
+          expect(text).not.toMatch(/reimburse|enrollment savings/i);
+        } else {
+          expect(text).toMatch(/reimburse .*Enrollment Savings/);
+        }
+      } finally {
+        paragraph.mockRestore();
+      }
+    },
+  );
   it("generates a quarterly membership agreement PDF", async () => {
     const bytes = await generateSignedPDF({
       memberName: "Test User",

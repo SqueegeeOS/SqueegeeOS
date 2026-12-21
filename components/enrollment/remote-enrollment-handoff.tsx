@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { EnrollmentHandoffPage, type MonthlyReviewTerms } from "./enrollment-handoff-page";
+import type { PublicEnrollmentStatus } from "@/lib/enrollment/public-status";
 import { UnsignedEnrollmentRevision } from "./unsigned-enrollment-revision";
 import { useEffect, useState } from "react";
 import { getAdminRequestHeaders } from "@/lib/admin/api-client";
@@ -43,6 +45,10 @@ interface EnrollmentPreflightPayload {
   }>;
 }
 
+interface MonthlyDraft extends MonthlyReviewTerms {
+  customerView: PublicEnrollmentStatus;
+}
+
 function price(value: number): string {
   return Number.isFinite(value) && value > 0 ? value.toFixed(2) : "";
 }
@@ -81,6 +87,9 @@ export function RemoteEnrollmentHandoff({
   const [noticeDays, setNoticeDays] = useState<3 | 5 | null>(null);
   const [paymentRail, setPaymentRail] =
     useState<PaymentRail>("stripe_card");
+  const [monthlyPreview, setMonthlyPreview] = useState(false);
+  const [firstChargeDate, setFirstChargeDate] = useState("");
+  const [monthlyDraft, setMonthlyDraft] = useState<{ inputKey: string; draft: MonthlyDraft } | null>(null);
   const [sending, setSending] = useState(false);
   const [preflighting, setPreflighting] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(true);
@@ -151,9 +160,11 @@ export function RemoteEnrollmentHandoff({
       context === "customer_home" ? noticeDays : null,
     paymentRail,
     signatureProvider: "homeatlas_native" as const,
+    ...(monthlyPreview ? { monthlyFirstChargeDate: firstChargeDate } : {}),
   });
 
   const send = async () => {
+    if (monthlyPreview) return;
     setSending(true);
     setError(null);
     setReadiness(null);
@@ -202,8 +213,13 @@ export function RemoteEnrollmentHandoff({
       });
       const body = (await response.json().catch(() => null)) as {
         report?: EnrollmentPreflightPayload;
+        monthlyDraft?: MonthlyDraft;
         error?: string;
       } | null;
+      if (response.ok && body?.monthlyDraft) {
+        setMonthlyDraft({ inputKey, draft: body.monthlyDraft });
+        return;
+      }
       if (!response.ok || !body?.report) {
         throw new Error(
           body?.error ?? "The no-send enrollment rehearsal could not run.",
@@ -318,6 +334,9 @@ export function RemoteEnrollmentHandoff({
     preflight?.inputKey === JSON.stringify(submissionPayload())
       ? preflight.report
       : null;
+  const activeMonthlyDraft =
+    monthlyDraft?.inputKey === JSON.stringify(submissionPayload()) ? monthlyDraft.draft : null;
+  const canReview = canSend && (!monthlyPreview || paymentRail === "stripe_card");
   const recalculateFirstYear = (nextFirst: string, nextRecurring: string) => {
     const first = Number(nextFirst);
     const recurring = Number(nextRecurring);
@@ -510,6 +529,35 @@ export function RemoteEnrollmentHandoff({
         </fieldset>
       ) : null}
 
+      <fieldset className="mt-4 rounded-xl border border-white/10 bg-black/15 p-3">
+        <legend className="px-1 text-[10px] uppercase tracking-[0.14em] text-white/40">
+          Billing frequency
+        </legend>
+        <label className="flex items-center gap-2 text-xs text-white/70">
+          <input
+            type="checkbox"
+            checked={monthlyPreview}
+            onChange={(event) => setMonthlyPreview(event.currentTarget.checked)}
+            className="accent-accent"
+          />
+          Preview 12 monthly card installments instead of charging in service months
+        </label>
+        {monthlyPreview ? (
+          <label className="mt-3 block text-xs text-white/70">
+            First proposed payment date (optional for private review)
+            <input
+              type="date"
+              value={firstChargeDate}
+              onChange={(event) => setFirstChargeDate(event.currentTarget.value)}
+              className="ml-2 rounded border border-white/20 bg-black/30 p-1"
+            />
+            <span className="mt-2 block">
+              Private draft only. Sending, signing, and automatic charging are not available for monthly terms.
+            </span>
+          </label>
+        ) : null}
+      </fieldset>
+
       {error ? (
         <div className="mt-4 rounded-xl border border-amber-300/20 bg-amber-300/[0.07] p-3">
           <p className="text-xs leading-relaxed text-amber-100">{error}</p>
@@ -534,17 +582,30 @@ export function RemoteEnrollmentHandoff({
       <button
         type="button"
         onClick={runPreflight}
-        disabled={!canSend || preflighting || sending}
+        disabled={!canReview || preflighting || sending}
         className="mt-5 min-h-12 w-full rounded-xl border border-white/12 bg-white/[0.045] px-5 text-sm font-semibold text-white/75 transition hover:border-accent/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
       >
         {preflighting
           ? "Checking the exact handoff…"
-          : "Run no-send rehearsal"}
+          : monthlyPreview ? "Review monthly agreement terms" : "Run no-send rehearsal"}
       </button>
       <p className="mt-2 text-center text-[10px] leading-relaxed text-white/30">
         Validates this exact customer, plan, scope, prices, authority, and every
         launch gate. Creates nothing and contacts nobody.
       </p>
+
+      {activeMonthlyDraft ? (
+        <details className="mt-4 rounded-xl border border-white/15 p-4 text-sm text-white/80" open>
+          <summary className="mb-3 cursor-pointer font-semibold">Open customer-view rehearsal · private draft</summary>
+          <EnrollmentHandoffPage
+            key={monthlyDraft?.inputKey}
+            token="preview"
+            initialStatus={activeMonthlyDraft.customerView}
+            monthlyReview={activeMonthlyDraft}
+            previewMode
+          />
+        </details>
+      ) : null}
 
       {activePreflight ? (
         <div
@@ -603,7 +664,7 @@ export function RemoteEnrollmentHandoff({
       <button
         type="button"
         onClick={send}
-        disabled={!canSend || sending || preflighting}
+        disabled={monthlyPreview || !canSend || sending || preflighting}
         className="mt-4 min-h-13 w-full rounded-xl border border-white/15 bg-[#f4efe6] px-5 text-sm font-bold text-[#173f32] shadow-[0_14px_34px_rgba(0,0,0,0.18)] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-35"
       >
         {sending

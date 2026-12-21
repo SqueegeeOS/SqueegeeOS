@@ -81,7 +81,10 @@ export const MEMBERSHIP_BILLING_FINE_PRINT_BODY =
 export function membershipCancellationReimbursementClause(
   enrollmentSavings: number,
 ): string {
-  const amount = Math.round(enrollmentSavings).toLocaleString("en-US");
+  if (enrollmentSavings <= 0) return "";
+  const amount = enrollmentSavings.toLocaleString("en-US", {
+    maximumFractionDigits: 2,
+  });
   return `If membership is cancelled during the initial twelve (12) month commitment, Member agrees to reimburse SqueegeeKing the Membership Enrollment Savings of $${amount} received at enrollment.`;
 }
 

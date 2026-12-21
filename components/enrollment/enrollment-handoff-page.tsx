@@ -5,11 +5,17 @@ import type { PublicEnrollmentStatus } from "@/lib/enrollment/public-status";
 import type { PublicEnrollmentAgreementSummary } from "@/lib/enrollment/public-agreement-summary";
 import { AgreementSignaturePad } from "@/components/agreement/agreement-signature-pad";
 
-function money(cents: number): string {
+export interface MonthlyReviewTerms {
+  payments: Array<{ date: string | null; amountCents: number }>;
+  billingConsent: string;
+}
+
+function money(cents: number, exact = false): string {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
-    maximumFractionDigits: 0,
+    minimumFractionDigits: exact ? 2 : 0,
+    maximumFractionDigits: exact ? 2 : 0,
   }).format(cents / 100);
 }
 function Step({
@@ -44,8 +50,10 @@ function Step({
 
 function AgreementSummary({
   agreement,
+  monthlyReview,
 }: {
   agreement: PublicEnrollmentAgreementSummary;
+  monthlyReview?: MonthlyReviewTerms;
 }) {
   return (
     <section
@@ -62,7 +70,7 @@ function AgreementSummary({
               id="agreement-summary-heading"
               className="font-serif text-3xl font-light text-white"
             >
-              {money(agreement.annualTotalCents)}
+              {monthlyReview ? money(agreement.annualTotalCents, true) : money(agreement.annualTotalCents)}
             </h2>
             <p className="mt-1 text-xs text-white/42">Base annual plan</p>
           </div>
@@ -91,9 +99,12 @@ function AgreementSummary({
                   ? visit.includedServices.join(" · ")
                   : "Custom service scope"}
               </p>
+              {monthlyReview && visit.notes ? (
+                <p className="mt-2 whitespace-pre-line text-xs text-white/60">{visit.notes}</p>
+              ) : null}
             </div>
             <strong className="font-serif text-2xl font-light text-[#d9d0bf]">
-              {money(visit.priceCents)}
+              {money(visit.priceCents, Boolean(monthlyReview))}
             </strong>
           </li>
         ))}
@@ -134,6 +145,19 @@ function AgreementSummary({
         <p className="mt-2 text-xs leading-relaxed text-white/48">
           {agreement.paymentSummary}
         </p>
+        {monthlyReview ? (
+          <>
+            {monthlyReview.payments[0]?.date === null ? (
+              <p className="mt-3 text-sm text-white/80">First payment date: To be agreed before signing.</p>
+            ) : null}
+            <ol className="mt-3 grid gap-2 text-xs text-white/70 sm:grid-cols-2">
+              {monthlyReview.payments.map((payment, index) => (
+                <li key={index}>{payment.date ?? `Payment ${index + 1}`} · {money(payment.amountCents, true)}</li>
+              ))}
+            </ol>
+            <p className="mt-3 text-xs leading-relaxed text-white/60">{monthlyReview.billingConsent}</p>
+          </>
+        ) : null}
       </div>
     </section>
   );
@@ -145,13 +169,19 @@ export function EnrollmentHandoffPage({
   paymentResult,
   signingResult,
   previewMode = false,
+  monthlyReview: proposedReview,
+  previewAgreementHref,
 }: {
   token: string;
   initialStatus: PublicEnrollmentStatus;
   paymentResult?: string | null;
   signingResult?: string | null;
   previewMode?: boolean;
+  previewAgreementHref?: string;
+  monthlyReview?: MonthlyReviewTerms;
 }) {
+  const monthlyReview = previewMode ? proposedReview : undefined;
+  const Container = monthlyReview ? "div" : "main";
   const [status, setStatus] = useState(initialStatus);
   const [startingSignature, setStartingSignature] = useState(false);
   const [signatureError, setSignatureError] = useState<string | null>(null);
@@ -325,7 +355,7 @@ export function EnrollmentHandoffPage({
   }, [cardStep, initialStatus.agreementComplete]);
 
   return (
-    <main className="relative min-h-dvh overflow-hidden bg-[#08100c] px-5 pb-10 pt-20 text-[#f6f1e7] sm:px-8 sm:py-16">
+    <Container className="relative min-h-dvh overflow-hidden bg-[#08100c] px-5 pb-10 pt-20 text-[#f6f1e7] sm:px-8 sm:py-16">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_5%,rgba(45,97,66,0.34),transparent_35%),radial-gradient(circle_at_90%_90%,rgba(184,205,191,0.09),transparent_32%)]" />
       <div className="relative mx-auto max-w-xl">
         <header className="mb-8 flex items-center justify-between">
@@ -356,6 +386,7 @@ export function EnrollmentHandoffPage({
               <p className="mt-3 text-sm leading-relaxed text-white/80">
                 {confirmingCard
                   ? "We’re waiting for Stripe to confirm your saved card. You don’t need to sign again."
+                  : monthlyReview ? "This is the preview of card setup. No signature or card is saved here."
                   : "Your signature is saved. Your plan isn’t active until you save a card on Stripe. You won’t be charged for adding it."}
               </p>
               {!confirmingCard && stripeUrl && !previewMode ? (
@@ -405,11 +436,11 @@ export function EnrollmentHandoffPage({
                   <span className="group-open:hidden">View annual plan details</span>
                   <span className="hidden group-open:inline">Hide annual plan details</span>
                 </summary>
-                <AgreementSummary agreement={status.agreementSummary} />
+                <AgreementSummary agreement={status.agreementSummary} monthlyReview={monthlyReview} />
               </details>
             </div>
           ) : status.agreementSummary ? (
-            <AgreementSummary agreement={status.agreementSummary} />
+            <AgreementSummary agreement={status.agreementSummary} monthlyReview={monthlyReview} />
           ) : (
             <div className="mt-7 grid grid-cols-2 gap-3">
               <div className="rounded-2xl border border-white/[0.08] bg-black/15 p-4">
@@ -457,13 +488,17 @@ export function EnrollmentHandoffPage({
 
           {nativeSigning && !status.agreementComplete && !previewComplete ? (
             <section className="mt-8 border-t border-white/[0.08] pt-7" aria-labelledby="signature-heading">
-              {previewMode ? (
+              {monthlyReview ? (
+                <p className="mb-7 rounded-2xl border border-[#b8cdbf]/30 px-4 py-3 text-sm">
+                  Draft only. A final agreement PDF is not available for monthly installments.
+                </p>
+              ) : previewMode && !previewAgreementHref ? (
                 <div className="mb-7 rounded-2xl border border-[#b8cdbf]/30 bg-[#b8cdbf]/[0.08] px-4 py-3 text-sm text-[#e6eee8]">
                   View agreement PDF <span className="block text-xs text-white/45">Opens the exact plan PDF on a real private link.</span>
                 </div>
               ) : (
                 <a
-                  href={`/api/enrollment/${encodeURIComponent(token)}/agreement`}
+                  href={previewMode ? previewAgreementHref : `/api/enrollment/${encodeURIComponent(token)}/agreement`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="mb-7 flex min-h-12 items-center justify-between gap-3 rounded-2xl border border-[#b8cdbf]/30 bg-[#b8cdbf]/[0.08] px-4 text-sm font-semibold text-[#e6eee8] transition-colors hover:bg-[#b8cdbf]/[0.15] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8cdbf]"
@@ -498,7 +533,7 @@ export function EnrollmentHandoffPage({
                   disabled={startingSignature || previewComplete}
                   className="mt-0.5 h-4 w-4 shrink-0 accent-[#173f32]"
                 />
-                <span>I have had the opportunity to review the agreement PDF, agree to this home-care plan, and consent to sign electronically.</span>
+                <span>{monthlyReview ? "Simulate reviewing the proposed monthly terms and consenting to sign electronically." : "I have had the opportunity to review the agreement PDF, agree to this home-care plan, and consent to sign electronically."}</span>
               </label>
               <div className="mt-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 text-xs leading-relaxed text-white/58">
                 <label className="flex cursor-pointer items-start gap-3">
@@ -611,6 +646,6 @@ export function EnrollmentHandoffPage({
           </p>
         </section>
       </div>
-    </main>
+    </Container>
   );
 }
