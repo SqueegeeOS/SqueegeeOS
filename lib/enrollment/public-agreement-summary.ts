@@ -9,6 +9,7 @@ export interface PublicEnrollmentAgreementVisit {
   timing: string;
   priceCents: number;
   includedServices: string[];
+  notes?: string;
 }
 
 export interface PublicEnrollmentAgreementOption {

@@ -49,6 +49,9 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as Record<string, unknown>;
+    if (Object.hasOwn(body, "monthlyFirstChargeDate")) {
+      return NextResponse.json({ error: "Monthly installments are preview-only. No packet was created." }, { status: 409 });
+    }
     if (body.action === "repair_recorded_native_signature") {
       const presentationId = optionalText(body.presentationId);
       const actor = presentationId
