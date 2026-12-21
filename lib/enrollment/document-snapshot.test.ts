@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createDefaultCarePlan } from "@/lib/presentations/care-plan";
+import { defaultEnrollmentSavingsForTier } from "@/lib/membership/enrollment-savings";
+import { createPresentationDraftPayload, restorePresentationDraftPayload } from "@/lib/presentations/draft-persistence";
+import { enrollmentAgreementPdfInput } from "./agreement-pdf-input";
 import type { PresentationData } from "@/lib/presentations/types";
 import {
   buildEnrollmentDocumentSnapshot,
@@ -98,6 +101,55 @@ describe("owner-released enrollment snapshot", () => {
       "automatically charge the variable total",
     );
     expect(enrollmentScopePlainText(snapshot)).toContain("Screens: Optional");
+  });
+
+  it("keeps explicit zero through editor draft restore and the customer PDF snapshot", () => {
+    const edited = { ...presentation(), enrollmentSavings: 0 };
+    const saved = restorePresentationDraftPayload(
+      { ...edited, enrollmentSavings: 100 },
+      createPresentationDraftPayload(edited),
+    );
+    expect(saved.enrollmentSavings).toBe(0);
+
+    const snapshot = buildEnrollmentDocumentSnapshot({
+      presentation: saved,
+      tier: "biannual",
+      firstVisitPrice: 363,
+      recurringVisitPrice: 363,
+      annualizedValue: 726,
+      salesContext: "remote",
+      homeSolicitationNoticeDays: null,
+      paymentRail: "stripe_card",
+    });
+
+    expect(snapshot.plan).toMatchObject({
+      firstVisitPriceCents: 36_300,
+      recurringVisitPriceCents: 36_300,
+      annualizedValueCents: 72_600,
+      visitsPerYear: 2,
+    });
+    const terms = enrollmentAgreementPdfInput(snapshot).enrollmentDisclosures?.cancellationSummary;
+    expect(terms).toContain("Cancel with 30 days written notice");
+    expect(terms).not.toMatch(/reimburse|enrollment savings|\$100/i);
+  });
+
+  it("retains the tier reimbursement for a legacy document with missing savings", () => {
+    const legacy = presentation();
+    // Pre-migration presentations did not have this column.
+    Object.assign(legacy, { enrollmentSavings: undefined });
+    const snapshot = buildEnrollmentDocumentSnapshot({
+      presentation: legacy,
+      tier: "biannual",
+      firstVisitPrice: 363,
+      recurringVisitPrice: 363,
+      annualizedValue: 726,
+      salesContext: "remote",
+      homeSolicitationNoticeDays: null,
+      paymentRail: "stripe_card",
+    });
+    expect(snapshot.disclosures.cancellationSummary).toContain(
+      `reimburse SqueegeeKing the Membership Enrollment Savings of $${defaultEnrollmentSavingsForTier("biannual")}`,
+    );
   });
 
   it("fails closed when a customer-home sale lacks its cancellation lane", () => {
