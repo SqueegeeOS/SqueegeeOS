@@ -11,6 +11,7 @@ import {
   stripePaymentIntentReference,
 } from "./stripe-payment-intent-binding";
 import { reconcileMemberAddonPaymentIntent } from "./member-addon-checkout";
+import { reconcileManualMonthlySetup } from "@/lib/enrollment/manual-monthly-card-save";
 import { reconcileEnrollmentSetupIntent } from "@/lib/enrollment/reconcile-stripe-setup";
 import { reconcileHostedMembershipSetupIntent } from "@/lib/membership/reconcile-hosted-payment-setup";
 
@@ -349,7 +350,9 @@ export async function processStripeBillingWebhook(input: {
       const outcome =
         setupIntent.metadata?.homeatlas_operation === "membership_hosted_setup"
           ? await reconcileHostedMembershipSetupIntent(setupIntent)
-          : await reconcileEnrollmentSetupIntent(setupIntent);
+          : setupIntent.metadata?.homeatlas_operation === "fixed_installment_enrollment_setup"
+            ? await reconcileManualMonthlySetup(input.event)
+            : await reconcileEnrollmentSetupIntent(setupIntent);
       await markWebhookProcessed(input.event);
       return {
         status: outcome === "ignored" ? "ignored" : "processed",

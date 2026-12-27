@@ -12,6 +12,8 @@ import {
   previewMonthlyInstallments, monthlyDraftBillingSummary, monthlyDraftBillingConsent,
 } from "@/lib/enrollment/monthly-installments";
 
+import {freezeManualMonthlyCardSave} from "@/lib/enrollment/fixed-installment-contract";
+import {manualMonthlyProvider} from "@/lib/enrollment/manual-monthly-card-save";
 import { buildPublicEnrollmentAgreementSummary } from "@/lib/enrollment/public-agreement-summary";
 import type { PublicEnrollmentStatus } from "@/lib/enrollment/public-status";
 
@@ -48,7 +50,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const snapshot = buildEnrollmentDocumentSnapshot({
+    let snapshot = buildEnrollmentDocumentSnapshot({
       presentation,
       tier: parsed.value.tier,
       firstVisitPrice: parsed.value.firstVisitPrice,
@@ -59,6 +61,11 @@ export async function POST(request: Request) {
         parsed.value.homeSolicitationNoticeDays,
       paymentRail: parsed.value.paymentRail,
     });
+    if(Object.hasOwn(body,"manualMonthlyAllInCents")) {
+      if(actor.kind!=="admin" || typeof body.manualMonthlyAllInCents!=="number" || body.manualMonthlyPriceApproved!==true) return NextResponse.json({error:"Owner-approved all-in monthly price is required."},{status:403});
+      await manualMonthlyProvider();
+      snapshot=freezeManualMonthlyCardSave(snapshot,body.manualMonthlyAllInCents);
+    }
     if (Object.hasOwn(body, "monthlyFirstChargeDate")) {
       if (actor.kind !== "admin") {
         return NextResponse.json({ error: "Monthly installment review is limited to HQ." }, { status: 403 });
@@ -126,7 +133,7 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json(
-      { report },
+      { report, ...(snapshot.payment?.fixedInstallments?.version==="manual-monthly-card-save-v1" ? {manualMonthlySummary:buildPublicEnrollmentAgreementSummary(snapshot,"stripe_card")} : {}) },
       { headers: { "Cache-Control": "private, no-store, max-age=0" } },
     );
   } catch (error) {

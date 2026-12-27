@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServiceRoleSupabaseClient } from "@/lib/persistence/supabase/client";
 import { enrollmentTokenSha256, isPlausibleEnrollmentToken } from "@/lib/enrollment/token";
 import { findEnrollmentPacketByToken } from "@/lib/enrollment/packet-token-repository";
+import { isUnreleasedFixedInstallmentSnapshot } from "@/lib/enrollment/fixed-installment-contract";
+import {isManualMonthlyCardSave,signAndPrepareManualMonthly,continueManualMonthlySetup} from "@/lib/enrollment/manual-monthly-card-save";
 import type { EnrollmentPacketRow } from "@/lib/enrollment/types";
 import { completeRemoteEnrollmentSignature } from "@/lib/enrollment/complete-remote-signature";
 import { completeManualPaymentHandoff } from "@/lib/enrollment/manual-payment-handoff";
@@ -55,11 +57,14 @@ export async function POST(
 
   const body = (await request.json().catch(() => null)) as {
     signatureDataUrl?: unknown;
+    action?: unknown;
     consent?: unknown;
+    acceptedAnnualRenewal?: unknown;
+    presentedRevision?: unknown;
     smsReminderOptIn?: unknown;
     reminderPhone?: unknown;
   } | null;
-  if (body?.consent !== true || !isValidSignature(body.signatureDataUrl)) {
+  if (!body || (body.action !== "resume_manual_monthly" && (body?.consent !== true || !isValidSignature(body.signatureDataUrl)))) {
     return response(
       { error: "Please accept the agreement and draw your signature before continuing." },
       400,
@@ -72,6 +77,26 @@ export async function POST(
     return response({ error: "Enrollment handoff not found." }, 404);
   }
   let packet = packetResult as PacketWithVersions;
+  if (isManualMonthlyCardSave(packet)) {
+    if(typeof body.presentedRevision !== "string") return response({error:"Open your latest agreement."},409);
+    try {
+      const result=body.action==="resume_manual_monthly"
+        ? await continueManualMonthlySetup({packet,token,revision:body.presentedRevision})
+        : body.consent===true && isValidSignature(body.signatureDataUrl)
+          ? await signAndPrepareManualMonthly({packet,token,revision:body.presentedRevision,
+              signatureDataUrl:body.signatureDataUrl,acceptedAnnualRenewal:body.acceptedAnnualRenewal===true})
+          : null;
+      if(!result) return response({error:"Agreement signature required."},400);
+      return response({ok:true,...result});
+    } catch(error) {
+      console.error("[manual-monthly-card-save]",error instanceof Error?error.message:"unknown");
+      return response({error:"Unable to complete card setup. Your signature may already be saved. Please reopen your private link."},503);
+    }
+  }
+  if (body.consent !== true || !isValidSignature(body.signatureDataUrl)) return response({error:"Agreement signature required."},400);
+  if (isUnreleasedFixedInstallmentSnapshot(packet.document_snapshot)) {
+    return response({ error: "Monthly installments are not available for signing yet." }, 409);
+  }
   let reminderPhone: string | null;
   try {
     reminderPhone = enrollmentReminderPhone({

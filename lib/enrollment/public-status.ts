@@ -2,6 +2,9 @@ import "server-only";
 
 import { createServiceRoleSupabaseClient } from "@/lib/persistence/supabase/client";
 import { buildPortalAccessUrl } from "@/lib/membership/portal-access";
+import {getManualMonthlyRecord,isManualMonthlyCardSave,manualMonthlyProvider} from "./manual-monthly-card-save";
+import {monthlySnapshotRevision} from "./monthly-enrollment-lifecycle";
+import {enrollmentTokenMatches} from "./token";
 import { findEnrollmentPacketByToken } from "./packet-token-repository";
 import type {
   EnrollmentDocumentSnapshot,
@@ -18,6 +21,7 @@ import {
 } from "./public-agreement-summary";
 
 export interface PublicEnrollmentStatus {
+  manualMonthlyRevision?: string;
   customerFirstName: string;
   maskedEmail: string;
   reminderPhoneLast4: string | null;
@@ -63,6 +67,30 @@ export async function loadPublicEnrollmentStatus(
   const paymentRail = normalizePaymentRail(packet.payment_rail);
   if (new Date(packet.public_token_expires_at).getTime() <= Date.now()) return null;
   const snapshot = packet.document_snapshot as EnrollmentDocumentSnapshot;
+  if(isManualMonthlyCardSave(packet)) {
+    if(packet.status!=="signature_sent" || !enrollmentTokenMatches(token,packet.public_token_sha256)) return null;
+    const record=await getManualMonthlyRecord(packet);
+    let paymentUrl:string|null=null, paymentUrlExpiresAt:string|null=null;
+    if(record?.checkoutSessionId && !record.savedPaymentMethodId) {
+      try {
+        const {stripe,accountId}=await manualMonthlyProvider();
+        const sess=await stripe.checkout.sessions.retrieve(record.checkoutSessionId);
+        if(accountId===record.accountId && sess.mode==="setup" && sess.livemode &&
+           sess.metadata?.agreement_id===record.agreementId && sess.metadata?.signed_revision===record.signedRevision &&
+           sess.status==="open" && sess.expires_at*1000>Date.now() && sess.url && new URL(sess.url).origin==="https://checkout.stripe.com") {
+          paymentUrl=sess.url;paymentUrlExpiresAt=new Date(sess.expires_at*1000).toISOString();
+        }
+      }catch { /* A signed agreement is still available if Stripe is temporarily unavailable. */ }
+    }
+    return {customerFirstName:firstName(packet.customer_name),maskedEmail:maskEmail(packet.customer_email),reminderPhoneLast4:null,
+      propertyAddress:snapshot.property.fullAddress,planName:snapshot.plan.tierLabel,cadence:snapshot.plan.cadence,
+      firstVisitPriceCents:packet.first_visit_price_cents,recurringVisitPriceCents:packet.recurring_visit_price_cents,
+      agreementSummary:buildPublicEnrollmentAgreementSummary(snapshot,paymentRail),paymentRail,signatureProvider,
+      manualMonthlyRevision:monthlySnapshotRevision(snapshot),
+      status:record?.savedPaymentMethodId?"payment_complete":record?(paymentUrl?"payment_sent":"signature_complete"):"signature_sent",
+      agreementComplete:!!record,signingAvailable:!record,paymentComplete:!!record?.savedPaymentMethodId,
+      paymentUrl,paymentUrlExpiresAt,portalUrl:null,needsHelp:false,updatedAt:packet.updated_at};
+  }
   let portalUrl: string | null = null;
   if (packet.status === "portal_ready" && packet.membership_id) {
     const membership = await supabase

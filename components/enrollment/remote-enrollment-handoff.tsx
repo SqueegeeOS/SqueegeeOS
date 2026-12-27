@@ -88,6 +88,9 @@ export function RemoteEnrollmentHandoff({
   const [paymentRail, setPaymentRail] =
     useState<PaymentRail>("stripe_card");
   const [monthlyPreview, setMonthlyPreview] = useState(false);
+  const [manualCardSave, setManualCardSave] = useState(false);
+  const [monthlyAllIn, setMonthlyAllIn] = useState(price(annualizedValue));
+  const [monthlyPriceApproved,setMonthlyPriceApproved] = useState(false);
   const [firstChargeDate, setFirstChargeDate] = useState("");
   const [monthlyDraft, setMonthlyDraft] = useState<{ inputKey: string; draft: MonthlyDraft } | null>(null);
   const [sending, setSending] = useState(false);
@@ -161,10 +164,11 @@ export function RemoteEnrollmentHandoff({
     paymentRail,
     signatureProvider: "homeatlas_native" as const,
     ...(monthlyPreview ? { monthlyFirstChargeDate: firstChargeDate } : {}),
+    ...(manualCardSave ? {manualMonthlyAllInCents:Math.round(Number(monthlyAllIn)*100),manualMonthlyPriceApproved:monthlyPriceApproved} : {}),
   });
 
   const send = async () => {
-    if (monthlyPreview) return;
+    if (monthlyPreview || manualCardSave && (!monthlyPriceApproved || !activePreflight?.readyToSend)) return;
     setSending(true);
     setError(null);
     setReadiness(null);
@@ -271,10 +275,10 @@ export function RemoteEnrollmentHandoff({
           {durableProgress.eyebrow}
         </p>
         <h3 className="mt-2 font-serif text-xl font-light text-white">
-          {durableProgress.title}
+          {packetStatus.manualMonthlyCardSave && packetStatus.status==="payment_complete" ? "Signed and card saved" : durableProgress.title}
         </h3>
         <p className="mt-2 text-xs leading-relaxed text-white/55">
-          {durableProgress.detail}
+          {packetStatus.manualMonthlyCardSave && packetStatus.status==="payment_complete" ? "No automatic subscription or charge was created. Confirm the first payment date and set up billing separately in Stripe." : durableProgress.detail}
         </p>
         {packetStatus.status === "signature_sent" ? (
           <p className="mt-3 text-xs leading-relaxed text-white/45">
@@ -329,7 +333,7 @@ export function RemoteEnrollmentHandoff({
     (context !== "customer_home" || noticeDays !== null) &&
     Number(firstRate) > 0 &&
     Number(recurringRate) > 0 &&
-    Number(firstYearTotal) > 0;
+    Number(firstYearTotal) > 0 && (!manualCardSave || (context==="remote" && paymentRail==="stripe_card" && monthlyPriceApproved && Number(monthlyAllIn)>=Number(firstYearTotal)));
   const activePreflight =
     preflight?.inputKey === JSON.stringify(submissionPayload())
       ? preflight.report
@@ -537,11 +541,20 @@ export function RemoteEnrollmentHandoff({
           <input
             type="checkbox"
             checked={monthlyPreview}
-            onChange={(event) => setMonthlyPreview(event.currentTarget.checked)}
+            onChange={(event) => {setMonthlyPreview(event.currentTarget.checked);if(event.currentTarget.checked)setManualCardSave(false);}}
             className="accent-accent"
           />
           Preview 12 monthly card installments instead of charging in service months
         </label>
+        <label className="mt-3 flex items-center gap-2 text-xs text-white/70">
+          <input type="checkbox" checked={manualCardSave} onChange={event=>{setManualCardSave(event.currentTarget.checked);setMonthlyPriceApproved(false);if(event.currentTarget.checked)setMonthlyPreview(false);}} className="accent-accent"/>
+          Monthly plan · sign &amp; save card only (owner sets up subscription later)
+        </label>
+        {manualCardSave ? <div className="mt-3 space-y-3 text-xs text-white/75">
+          <label className="block">Complete annual price ($)<input type="number" step=".01" min={firstYearTotal} value={monthlyAllIn} onChange={event=>{setMonthlyAllIn(event.currentTarget.value);setMonthlyPriceApproved(false);}} className="ml-2 rounded border border-white/20 bg-black/30 p-1"/></label>
+          <p>No charge or subscription created. The first payment date and billing will be arranged separately. Eleven installments of ${(Math.floor(Number(monthlyAllIn)*100/12)/100).toFixed(2)}, final installment ${((Math.round(Number(monthlyAllIn)*100)-11*Math.floor(Number(monthlyAllIn)*100/12))/100).toFixed(2)}.</p>
+          <label className="flex items-start gap-2"><input type="checkbox" checked={monthlyPriceApproved} onChange={e=>setMonthlyPriceApproved(e.currentTarget.checked)} className="accent-accent"/> This is the complete all-in plan price regardless of payment method, not a card surcharge.</label>
+        </div> : null}
         {monthlyPreview ? (
           <label className="mt-3 block text-xs text-white/70">
             First proposed payment date (optional for private review)
@@ -664,7 +677,7 @@ export function RemoteEnrollmentHandoff({
       <button
         type="button"
         onClick={send}
-        disabled={monthlyPreview || !canSend || sending || preflighting}
+        disabled={monthlyPreview || !canSend || sending || preflighting || (manualCardSave && !activePreflight?.readyToSend)}
         className="mt-4 min-h-13 w-full rounded-xl border border-white/15 bg-[#f4efe6] px-5 text-sm font-bold text-[#173f32] shadow-[0_14px_34px_rgba(0,0,0,0.18)] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-35"
       >
         {sending

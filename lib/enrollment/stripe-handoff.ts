@@ -7,6 +7,7 @@ import { getStripe } from "@/lib/stripe/server";
 import { isStripeServerEnabled } from "@/lib/stripe/config";
 import { enrollmentTokenSha256, generateEnrollmentToken } from "./token";
 import { rememberEnrollmentPacketAccessToken } from "./packet-token-repository";
+import { isUnreleasedFixedInstallmentSnapshot } from "./fixed-installment-contract";
 import type { EnrollmentPacketRow } from "./types";
 import { loadEnrollmentSignedPdfAttachment } from "./signed-pdf-attachment";
 
@@ -45,6 +46,9 @@ export async function createEnrollmentStripeHandoff(input: {
   emailSent: boolean;
   reused: boolean;
 }> {
+  if (isUnreleasedFixedInstallmentSnapshot(input.packet.document_snapshot)) {
+    throw new Error("Fixed monthly enrollment cannot use the service-month card setup.");
+  }
   if (input.packet.payment_rail !== "stripe_card") {
     throw new Error("Cash/check enrollment never creates a Stripe handoff.");
   }

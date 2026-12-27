@@ -1,3 +1,4 @@
+import { enrollmentPayableTotalCents } from "./fixed-installment-contract";
 import type { PaymentRail } from "@/lib/billing/payment-rail";
 import type {
   EnrollmentDocumentSnapshot,
@@ -25,6 +26,7 @@ export interface PublicEnrollmentAgreementSummary {
   visits: PublicEnrollmentAgreementVisit[];
   optionalAddOns: PublicEnrollmentAgreementOption[];
   paymentSummary: string;
+  fixedInstallments?: { payments: {date: string | null; amountCents:number}[]; billingConsent: string; renewalSummary?: string; manualCardSave?: boolean };
 }
 
 const SERVICE_LABELS = {
@@ -83,12 +85,13 @@ export function buildPublicEnrollmentAgreementSummary(
       timing: visit.timing,
       priceCents: visit.priceCents,
       includedServices,
+      ...(snapshot.payment?.fixedInstallments && visit.notes.trim() ? { notes: visit.notes } : {}),
     };
   });
 
   return {
     visitsPerYear: snapshot.plan.visitsPerYear,
-    annualTotalCents: snapshot.plan.annualizedValueCents,
+    annualTotalCents: enrollmentPayableTotalCents(snapshot),
     planSummary: snapshot.plan.summary,
     customerChoiceNote: snapshot.plan.customerChoiceNote,
     visits,
@@ -96,5 +99,6 @@ export function buildPublicEnrollmentAgreementSummary(
       optionalServices.has(service),
     ).map((service) => ({ label: SERVICE_LABELS[service], priceCents: null })),
     paymentSummary: paymentSummary(snapshot, paymentRail),
+    ...(snapshot.payment?.fixedInstallments ? { fixedInstallments: { payments: snapshot.payment.fixedInstallments.payments.map(p=>({...p,date:p.date || null})), ...(snapshot.payment.fixedInstallments.version === "manual-monthly-card-save-v1" ? {manualCardSave:true} : {}), billingConsent: snapshot.disclosures.billingConsent, ...(snapshot.payment.fixedInstallments.autoRenew ? { renewalSummary: snapshot.disclosures.renewalSummary } : {}) } } : {}),
   };
 }
