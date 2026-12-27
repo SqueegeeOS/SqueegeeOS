@@ -8,6 +8,8 @@ import { AgreementSignaturePad } from "@/components/agreement/agreement-signatur
 export interface MonthlyReviewTerms {
   payments: Array<{ date: string | null; amountCents: number }>;
   billingConsent: string;
+  renewalSummary?: string;
+  manualCardSave?: boolean;
 }
 
 function money(cents: number, exact = false): string {
@@ -72,7 +74,7 @@ function AgreementSummary({
             >
               {monthlyReview ? money(agreement.annualTotalCents, true) : money(agreement.annualTotalCents)}
             </h2>
-            <p className="mt-1 text-xs text-white/42">Base annual plan</p>
+            <p className="mt-1 text-xs text-white/42">{monthlyReview ? "Total first-term plan price" : "Base annual plan"}</p>
           </div>
           <span className="rounded-full border border-white/[0.09] bg-white/[0.04] px-3 py-1.5 text-[10px] text-white/55">
             {agreement.visitsPerYear} planned visits
@@ -103,9 +105,9 @@ function AgreementSummary({
                 <p className="mt-2 whitespace-pre-line text-xs text-white/60">{visit.notes}</p>
               ) : null}
             </div>
-            <strong className="font-serif text-2xl font-light text-[#d9d0bf]">
+            <div className="text-right"><strong className="font-serif text-2xl font-light text-[#d9d0bf]">
               {money(visit.priceCents, Boolean(monthlyReview))}
-            </strong>
+            </strong>{monthlyReview?.manualCardSave ? <p className="text-[10px] text-white/42">Service value · included</p> : null}</div>
           </li>
         ))}
       </ol>
@@ -148,7 +150,7 @@ function AgreementSummary({
         {monthlyReview ? (
           <>
             {monthlyReview.payments[0]?.date === null ? (
-              <p className="mt-3 text-sm text-white/80">First payment date: To be agreed before signing.</p>
+              <p className="mt-3 text-sm text-white/80">{monthlyReview.manualCardSave ? "First payment date: To be agreed before billing starts." : "First payment date: To be agreed before signing."}</p>
             ) : null}
             <ol className="mt-3 grid gap-2 text-xs text-white/70 sm:grid-cols-2">
               {monthlyReview.payments.map((payment, index) => (
@@ -156,6 +158,12 @@ function AgreementSummary({
               ))}
             </ol>
             <p className="mt-3 text-xs leading-relaxed text-white/60">{monthlyReview.billingConsent}</p>
+            {monthlyReview.renewalSummary ? (
+              <div className="mt-4 rounded-2xl border border-amber-100/30 bg-amber-100/10 p-4 text-sm leading-relaxed text-amber-50">
+                <strong className="mb-1 block">Automatic annual renewal</strong>
+                {monthlyReview.renewalSummary}
+              </div>
+            ) : null}
           </>
         ) : null}
       </div>
@@ -180,13 +188,15 @@ export function EnrollmentHandoffPage({
   previewAgreementHref?: string;
   monthlyReview?: MonthlyReviewTerms;
 }) {
-  const monthlyReview = previewMode ? proposedReview : undefined;
-  const Container = monthlyReview ? "div" : "main";
+  const monthlyReview = (previewMode ? proposedReview : undefined) ?? initialStatus.agreementSummary?.fixedInstallments;
+  const Container = previewMode && monthlyReview ? "div" : "main";
   const [status, setStatus] = useState(initialStatus);
   const [startingSignature, setStartingSignature] = useState(false);
   const [signatureError, setSignatureError] = useState<string | null>(null);
   const [signatureDataUrl, setSignatureDataUrl] = useState("");
   const [consentAccepted, setConsentAccepted] = useState(false);
+  const [renewalAccepted, setRenewalAccepted] = useState(false);
+  const renewalPreview = Boolean(monthlyReview?.renewalSummary);
   const [smsReminderOptIn, setSmsReminderOptIn] = useState(false);
   const [reminderPhone, setReminderPhone] = useState("");
   const [previewComplete, setPreviewComplete] = useState(false);
@@ -204,6 +214,21 @@ export function EnrollmentHandoffPage({
     }
   }
 
+  async function resumeManualMonthlyCard() {
+    if(!status.manualMonthlyRevision || startingSignature) return;
+    setStartingSignature(true);setSignatureError(null);
+    try {
+      const response=await fetch(`/api/enrollment/${encodeURIComponent(token)}/native-signature`,{
+        method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({action:"resume_manual_monthly",presentedRevision:status.manualMonthlyRevision})});
+      const result=await response.json();
+      if(!response.ok)throw new Error(result.error??"Unable to resume secure card setup.");
+      const url=safeStripeCheckout(result.paymentUrl);
+      if(url)window.location.assign(url);
+      else window.location.reload();
+    } catch(error) {setSignatureError(error instanceof Error?error.message:"Unable to resume card setup.");}
+    finally {setStartingSignature(false);}
+  }
   async function startSignature() {
     if (previewMode || startingSignature) return;
     setStartingSignature(true);
@@ -236,7 +261,7 @@ export function EnrollmentHandoffPage({
   }
 
   async function submitNativeSignature() {
-    if (startingSignature || !signatureDataUrl || !consentAccepted) return;
+    if (startingSignature || !signatureDataUrl || !consentAccepted || (renewalPreview && !renewalAccepted)) return;
     setStartingSignature(true);
     setSignatureError(null);
     if (previewMode) {
@@ -256,6 +281,8 @@ export function EnrollmentHandoffPage({
           body: JSON.stringify({
             signatureDataUrl,
             consent: true,
+            acceptedAnnualRenewal: renewalAccepted,
+            presentedRevision: status.manualMonthlyRevision,
             smsReminderOptIn,
             reminderPhone: status.reminderPhoneLast4 ? undefined : reminderPhone,
           }),
@@ -346,7 +373,7 @@ export function EnrollmentHandoffPage({
   const stripeUrl = safeStripeCheckout(status.paymentUrl);
   const cardStep = !manualPayment && !status.paymentComplete &&
     (status.agreementComplete || (previewMode && previewComplete));
-  const confirmingCard = paymentResult === "success" && !previewMode;
+  const confirmingCard = paymentResult === "success" && !previewMode && !status.paymentComplete;
 
   useEffect(() => {
     if (cardStep && !initialStatus.agreementComplete) {
@@ -377,7 +404,13 @@ export function EnrollmentHandoffPage({
             </div>
           ) : null}
           <p className="text-sm text-[#b8cdbf]">Hey {status.customerFirstName}.</p>
-          {cardStep ? (
+          {status.manualMonthlyRevision && status.paymentComplete ? (
+            <div className="mt-4 rounded-2xl border border-emerald-300/30 bg-emerald-300/[0.08] p-5">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-100">Agreement signed · Card saved</p>
+              <h1 className="mt-2 font-serif text-3xl text-white">You&apos;re all set.</h1>
+              <p className="mt-3 text-sm leading-relaxed text-white/80">No payment was collected and no subscription has started. We&apos;ll coordinate your first service and billing date with you.</p>
+            </div>
+          ) : cardStep ? (
             <section aria-labelledby="card-step-heading" className="mt-4 rounded-2xl border border-emerald-300/30 bg-emerald-300/[0.08] p-5">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-100">Step 2 of 2 · Agreement signed</p>
               <h1 id="card-step-heading" tabIndex={-1} className="mt-2 font-serif text-3xl text-white">
@@ -386,7 +419,8 @@ export function EnrollmentHandoffPage({
               <p className="mt-3 text-sm leading-relaxed text-white/80">
                 {confirmingCard
                   ? "We’re waiting for Stripe to confirm your saved card. You don’t need to sign again."
-                  : monthlyReview ? "This is the preview of card setup. No signature or card is saved here."
+                  : previewMode && monthlyReview ? "This is the preview of card setup. No signature or card is saved here."
+                  : status.manualMonthlyRevision ? "Your signature is saved. Add your card securely; your first payment date and subscription are arranged separately. Nothing is charged today."
                   : "Your signature is saved. Your plan isn’t active until you save a card on Stripe. You won’t be charged for adding it."}
               </p>
               {!confirmingCard && stripeUrl && !previewMode ? (
@@ -397,6 +431,8 @@ export function EnrollmentHandoffPage({
                 <button type="button" disabled className="mt-5 min-h-14 w-full rounded-xl bg-[#f4efe6] px-4 text-sm font-bold text-[#173f32]">
                   Add my card securely (preview only)
                 </button>
+              ) : !confirmingCard && status.manualMonthlyRevision ? (
+                <button type="button" disabled={startingSignature} onClick={resumeManualMonthlyCard} className="mt-5 min-h-14 w-full rounded-xl bg-[#f4efe6] px-4 text-sm font-bold text-[#173f32]">{startingSignature?"Opening Stripe…":"Continue to secure card setup"}</button>
               ) : !confirmingCard ? (
                 <p role="status" className="mt-4 text-sm leading-relaxed text-white/80">
                   Your card setup link is unavailable or has expired. Reply to your SqueegeeKing enrollment email for a fresh link. No need to sign again.
@@ -420,9 +456,9 @@ export function EnrollmentHandoffPage({
                     Your plan
                   </p>
                   <p className="mt-2 font-serif text-3xl font-light text-white">
-                    {money(status.recurringVisitPriceCents)}
+                    {monthlyReview?.manualCardSave ? money(monthlyReview.payments[0]!.amountCents,true) : money(status.recurringVisitPriceCents)}
                   </p>
-                  <p className="mt-1 text-xs text-white/42">per planned visit</p>
+                  <p className="mt-1 text-xs text-white/42">{monthlyReview?.manualCardSave ? "monthly · final installment shown below" : "per planned visit"}</p>
                 </div>
                 <span className="rounded-full border border-white/[0.09] bg-white/[0.04] px-3 py-1.5 text-[10px] text-white/55">
                   {status.agreementSummary.visitsPerYear} visits
@@ -431,7 +467,7 @@ export function EnrollmentHandoffPage({
               <p className="mt-4 text-xs leading-relaxed text-white/52">
                 {status.agreementSummary.planSummary}
               </p>
-              <details className="group mt-5 border-t border-white/[0.08] pt-4">
+              <details open={monthlyReview?.manualCardSave || undefined} className="group mt-5 border-t border-white/[0.08] pt-4">
                 <summary className="cursor-pointer list-none text-xs font-semibold text-[#d9d0bf] marker:content-none">
                   <span className="group-open:hidden">View annual plan details</span>
                   <span className="hidden group-open:inline">Hide annual plan details</span>
@@ -454,7 +490,7 @@ export function EnrollmentHandoffPage({
             </div>
           )}
 
-          {!nativeSigning && !cardStep ? <ol className="mt-8">
+          {!nativeSigning && !cardStep && !status.manualMonthlyRevision ? <ol className="mt-8">
             <Step
               label="Clear agreement"
               detail={
@@ -488,7 +524,7 @@ export function EnrollmentHandoffPage({
 
           {nativeSigning && !status.agreementComplete && !previewComplete ? (
             <section className="mt-8 border-t border-white/[0.08] pt-7" aria-labelledby="signature-heading">
-              {monthlyReview ? (
+              {previewMode && monthlyReview && !previewAgreementHref ? (
                 <p className="mb-7 rounded-2xl border border-[#b8cdbf]/30 px-4 py-3 text-sm">
                   Draft only. A final agreement PDF is not available for monthly installments.
                 </p>
@@ -533,8 +569,16 @@ export function EnrollmentHandoffPage({
                   disabled={startingSignature || previewComplete}
                   className="mt-0.5 h-4 w-4 shrink-0 accent-[#173f32]"
                 />
-                <span>{monthlyReview ? "Simulate reviewing the proposed monthly terms and consenting to sign electronically." : "I have had the opportunity to review the agreement PDF, agree to this home-care plan, and consent to sign electronically."}</span>
+                <span>{monthlyReview && previewMode ? "Simulate reviewing the proposed monthly terms and consenting to sign electronically." : "I have had the opportunity to review the agreement PDF, agree to this home-care plan, and consent to sign electronically."}</span>
               </label>
+              {renewalPreview ? (
+                <label className="mt-3 flex items-start gap-3 rounded-2xl border border-amber-100/30 bg-amber-100/10 p-4 text-sm text-amber-50">
+                  <input type="checkbox" checked={renewalAccepted}
+                    onChange={(event) => setRenewalAccepted(event.target.checked)}
+                    disabled={startingSignature || previewComplete} className="mt-1 h-4 w-4 shrink-0" />
+                  <span>I agree to automatic annual renewal. {monthlyReview?.renewalSummary}</span>
+                </label>
+              ) : null}
               <div className="mt-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 text-xs leading-relaxed text-white/58">
                 <label className="flex cursor-pointer items-start gap-3">
                   <input
@@ -608,7 +652,7 @@ export function EnrollmentHandoffPage({
             <button
               type="button"
               onClick={submitNativeSignature}
-              disabled={startingSignature || !signatureDataUrl || !consentAccepted}
+              disabled={startingSignature || !signatureDataUrl || !consentAccepted || (renewalPreview && !renewalAccepted)}
               className="flex min-h-14 w-full items-center justify-center rounded-2xl border border-white/15 bg-[#f4efe6] px-5 text-sm font-bold text-[#173f32] shadow-[0_14px_34px_rgba(0,0,0,0.18)] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-35"
             >
               {startingSignature ? "Safely recording…" : manualPayment ? "Sign and accept" : "Sign and continue to card setup"}
@@ -631,7 +675,7 @@ export function EnrollmentHandoffPage({
             >
               Open my home
             </a>
-          ) : paymentResult === "success" ? (
+          ) : paymentResult === "success" && !status.paymentComplete ? (
             <div className="rounded-2xl border border-white/[0.09] bg-white/[0.04] px-5 py-4 text-center text-sm text-white/60">
               Stripe is confirming your card and opening your home…
             </div>

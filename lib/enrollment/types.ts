@@ -24,6 +24,7 @@ export type EnrollmentPacketStatus =
   | "voided";
 
 export interface EnrollmentPacketStatusSnapshot {
+  manualMonthlyCardSave?: boolean;
   status: EnrollmentPacketStatus;
   paymentRail: PaymentRail;
   updatedAt: string;
@@ -98,6 +99,22 @@ export interface EnrollmentDocumentSnapshot {
   payment?: {
     rail: PaymentRail;
     arrangementSummary: string;
+    fixedInstallments?: {
+      timezone: "America/Los_Angeles";
+      payments: { date: string; amountCents: number }[];
+    } & ({
+      version: "manual-monthly-card-save-v1";
+      autoRenew: true;
+      /** No dates or charging authorization until a separately agreed start. */
+    } | {
+      version: "fixed-12-installments-v1";
+      autoRenew: false;
+    } | {
+      version: "annual-monthly-renewal-v1";
+      autoRenew: true;
+      firstRenewalDate: string;
+      renewalTermMonths: 12;
+    });
   };
   disclosures: {
     salesContext: EnrollmentSalesContext;

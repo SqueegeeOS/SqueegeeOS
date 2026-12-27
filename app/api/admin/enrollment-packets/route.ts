@@ -83,6 +83,10 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
+    if(Object.hasOwn(body,"manualMonthlyAllInCents") && (actor.kind!=="admin" || typeof body.manualMonthlyAllInCents!=="number" ||
+      !Number.isSafeInteger(body.manualMonthlyAllInCents) || body.manualMonthlyAllInCents<600 || body.manualMonthlyPriceApproved!==true)) {
+      return NextResponse.json({error:"Owner-approved all-in monthly price is required."},{status:400});
+    }
     const revising = body.action === "revise_unsigned_native";
     if (revising && actor.kind !== "admin") {
       return NextResponse.json({ error: "Only HomeAtlas HQ can revise an unsigned packet." }, { status: 403 });
@@ -137,6 +141,7 @@ export async function POST(request: Request) {
     }
 
     const result = await sendEnrollmentPacket({
+      manualMonthlyAllInCents: typeof body.manualMonthlyAllInCents==="number" ? body.manualMonthlyAllInCents : undefined,
       revision: revising ? { id: revisionId!, expectedTokenSha256: expectedTokenSha256!, reason: revisionReason! } : undefined,
       presentation,
       signer:

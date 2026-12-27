@@ -47,6 +47,7 @@ import type {
   EnrollmentSignatureProvider,
 } from "./types";
 import { isManualPaymentRail } from "@/lib/billing/payment-rail";
+import { isUnreleasedFixedInstallmentSnapshot } from "./fixed-installment-contract";
 import { enrollmentMembershipBillingState } from "./membership-billing-state";
 
 export interface RemoteSignatureCompletion {
@@ -152,8 +153,11 @@ export async function completeRemoteEnrollmentSignature(input: {
   ipAddress?: string | null;
   userAgent?: string | null;
 }): Promise<RemoteSignatureCompletion> {
-  const supabase = createServiceRoleSupabaseClient();
   const packet = input.packet;
+  if (isUnreleasedFixedInstallmentSnapshot(packet.document_snapshot)) {
+    throw new Error("Fixed installments must not use the service-month completion path.");
+  }
+  const supabase = createServiceRoleSupabaseClient();
   const signatureProvider = input.signatureProvider ?? "docusign";
   const externalSignatureId =
     signatureProvider === "docusign" ? packet.docusign_envelope_id : packet.id;

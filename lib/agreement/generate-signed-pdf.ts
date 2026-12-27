@@ -62,6 +62,8 @@ export interface GenerateSignedPDFInput {
   /** Frozen enrollment disclosures; existing direct-sign callers may omit them. */
   enrollmentDisclosures?: {
     billingSummary: string;
+    manualMonthlyCardSave?: boolean;
+    installmentSchedule?: ReadonlyArray<{ date: string; amountCents: number }>;
     billingConsent: string;
     cancellationSummary: string;
     renewalSummary: string;
@@ -229,7 +231,7 @@ async function buildProgrammaticAgreement(
 
   layout.drawHeading(`${def.label} Membership`);
   layout.drawParagraph(
-    `${formatAgreementDollars(pricing.membershipPerVisit)}${
+    input.enrollmentDisclosures?.manualMonthlyCardSave ? `${pricing.visitsPerYear} planned service visits per year · paid monthly, not per visit` : `${formatAgreementDollars(pricing.membershipPerVisit)}${
       input.carePlan ? " average" : ""
     } per visit · ${pricing.visitsPerYear} visits per year`,
   );
@@ -237,9 +239,9 @@ async function buildProgrammaticAgreement(
     `Member discount on add-ons: ${def.addonDiscount}% off (while payments active)`,
   );
   layout.drawParagraph(
-    `Annual membership: ${formatAgreementDollars(
-      input.annualPrice ?? pricing.membershipAnnual,
-    )}`,
+    `Annual membership: ${input.enrollmentDisclosures?.manualMonthlyCardSave || input.enrollmentDisclosures?.installmentSchedule
+      ? new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(input.annualPrice ?? pricing.membershipAnnual)
+      : formatAgreementDollars(input.annualPrice ?? pricing.membershipAnnual)}`,
     { bold: true },
   );
 
@@ -296,6 +298,9 @@ async function buildProgrammaticAgreement(
     input.enrollmentDisclosures?.billingSummary ?? MEMBERSHIP_BILLING_FINE_PRINT_BODY,
     { size: 8, lineHeight: 12 },
   );
+  for (const [index, payment] of (input.enrollmentDisclosures?.installmentSchedule ?? []).entries()) {
+    layout.drawParagraph(`Installment ${index + 1} — ${payment.date} (Pacific): $${(payment.amountCents / 100).toFixed(2)}`, { size: 8, lineHeight: 12 });
+  }
   if (input.enrollmentDisclosures?.billingConsent) {
     layout.drawParagraph(input.enrollmentDisclosures.billingConsent, {
       size: 8,

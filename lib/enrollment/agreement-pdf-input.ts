@@ -1,3 +1,4 @@
+import { enrollmentPayableTotalCents } from "./fixed-installment-contract";
 import type { GenerateSignedPDFInput } from "@/lib/agreement/generate-signed-pdf";
 import { planNameForAgreement } from "@/lib/membership/tier-config";
 import { parseClientAddress } from "@/lib/presentations/parse-client-address";
@@ -38,7 +39,7 @@ export function enrollmentAgreementPdfInput(
     memberName: snapshot.signer?.name ?? snapshot.customer.name,
     tier: planNameForAgreement(snapshot.plan.tier),
     agreementTier: snapshot.plan.tier,
-    propertyName: parseClientAddress(
+    propertyName: snapshot.payment?.fixedInstallments?.version==="manual-monthly-card-save-v1" ? snapshot.property.fullAddress : parseClientAddress(
       snapshot.property.fullAddress,
       snapshot.customer.name,
     ).propertyName,
@@ -64,9 +65,11 @@ export function enrollmentAgreementPdfInput(
         usedOverride: true,
       })),
     },
-    annualPrice: snapshot.plan.annualizedValueCents / 100,
+    annualPrice: enrollmentPayableTotalCents(snapshot) / 100,
     enrollmentDisclosures: {
+      manualMonthlyCardSave:snapshot.payment?.fixedInstallments?.version==="manual-monthly-card-save-v1",
       billingSummary: snapshot.disclosures.billingSummary,
+      installmentSchedule: snapshot.payment?.fixedInstallments?.version === "manual-monthly-card-save-v1" ? undefined : snapshot.payment?.fixedInstallments?.payments,
       billingConsent: snapshot.disclosures.billingConsent,
       cancellationSummary: snapshot.disclosures.cancellationSummary,
       renewalSummary: snapshot.disclosures.renewalSummary,

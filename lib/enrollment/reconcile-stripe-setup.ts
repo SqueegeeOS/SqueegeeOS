@@ -14,6 +14,7 @@ import { createServiceRoleSupabaseClient } from "@/lib/persistence/supabase/clie
 import { syncMembershipSalesAttributionLifecycle } from "@/lib/sales/attribution-lifecycle-server";
 import { recordSignedMembershipAttribution } from "@/lib/sales/signed-attribution-server";
 import { getStripe } from "@/lib/stripe/server";
+import { isUnreleasedFixedInstallmentSnapshot } from "./fixed-installment-contract";
 import type { EnrollmentPacketRow } from "./types";
 
 type RepairStep =
@@ -152,6 +153,9 @@ export async function reconcileEnrollmentSetupIntent(
     packet.presentation_id !== presentationId
   ) {
     throw new Error("Enrollment SetupIntent binding does not match the packet.");
+  }
+  if (isUnreleasedFixedInstallmentSnapshot(packet.document_snapshot)) {
+    throw new Error("Fixed monthly enrollment cannot activate through service-month reconciliation.");
   }
   if (packet.status === "portal_ready" && packet.stripe_setup_intent_id === intent.id) {
     return "processed";

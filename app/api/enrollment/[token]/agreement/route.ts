@@ -4,6 +4,9 @@ import {
   SIGNED_AGREEMENT_BUCKET,
 } from "@/lib/agreement/signed-agreement-storage";
 import { enrollmentAgreementPdfInput } from "@/lib/enrollment/agreement-pdf-input";
+import {getManualMonthlyRecord,isManualMonthlyCardSave} from "@/lib/enrollment/manual-monthly-card-save";
+import {getPrivateMonthlyReceipt,buildSupabaseMonthlyDocumentRepository} from "@/lib/enrollment/monthly-retained-document";
+import {enrollmentTokenMatches} from "@/lib/enrollment/token";
 import { findEnrollmentPacketByToken } from "@/lib/enrollment/packet-token-repository";
 import type { EnrollmentDocumentSnapshot } from "@/lib/enrollment/types";
 import { createServiceRoleSupabaseClient } from "@/lib/persistence/supabase/client";
@@ -42,6 +45,13 @@ export async function GET(
     return unavailable();
   }
 
+  if(isManualMonthlyCardSave(packet)) {
+    if(!enrollmentTokenMatches(token,packet.public_token_sha256)) return unavailable();
+    const record=await getManualMonthlyRecord(packet);
+    if(record) return getPrivateMonthlyReceipt({repository:buildSupabaseMonthlyDocumentRepository(createServiceRoleSupabaseClient()),
+      agreementId:record.agreementId,packetId:packet.id,revision:record.signedRevision,
+      token,tokenSha256:packet.public_token_sha256,tokenExpiresAt:packet.public_token_expires_at,now:new Date()});
+  }
   let bytes: Uint8Array;
   const snapshot = packet.document_snapshot as EnrollmentDocumentSnapshot;
   if (packet.signed_at) {

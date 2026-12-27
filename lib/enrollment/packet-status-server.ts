@@ -1,6 +1,8 @@
 import "server-only";
 
 import { createServiceRoleSupabaseClient } from "@/lib/persistence/supabase/client";
+import {getManualMonthlyRecord,isManualMonthlyCardSave} from "./manual-monthly-card-save";
+import type {EnrollmentPacketRow} from "./types";
 import { isEnrollmentPacketStatus } from "./packet-progress";
 import type { EnrollmentDocumentSnapshot, EnrollmentPacketStatusSnapshot } from "./types";
 import { normalizePaymentRail } from "@/lib/billing/payment-rail";
@@ -16,7 +18,7 @@ export async function loadEnrollmentPacketStatus(
   const supabase = createServiceRoleSupabaseClient();
   const result = await supabase
     .from("enrollment_packets")
-    .select("status, payment_rail, updated_at, signature_provider, signed_at, signed_agreement_id, native_signature_started_at, public_token_sha256, document_snapshot, sales_context, home_solicitation_notice_days")
+    .select("*")
     .eq("presentation_id", presentationId)
     .maybeSingle();
 
@@ -28,6 +30,12 @@ export async function loadEnrollmentPacketStatus(
     throw new Error("HomeAtlas received an unknown secure handoff status.");
   }
 
+  const packet=result.data as EnrollmentPacketRow;
+  if(isManualMonthlyCardSave(packet)) {
+    const record=await getManualMonthlyRecord(packet);
+    return {status:record?.savedPaymentMethodId?"payment_complete":record?"signature_complete":packet.status,
+      paymentRail:"stripe_card",updatedAt:packet.updated_at,manualMonthlyCardSave:true};
+  }
   let unsignedRevision: EnrollmentPacketStatusSnapshot["unsignedRevision"];
   if (includeUnsignedRevision && result.data.status === "signature_sent" &&
     result.data.signature_provider === "homeatlas_native" &&

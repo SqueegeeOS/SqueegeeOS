@@ -27,6 +27,8 @@ import type {
 } from "./types";
 import type { PaymentRail } from "@/lib/billing/payment-rail";
 import { getEnrollmentRecipientGate } from "./release-control";
+import {freezeManualMonthlyCardSave,enrollmentPayableTotalCents} from "./fixed-installment-contract";
+import {manualMonthlyProvider} from "./manual-monthly-card-save";
 import { buildSignatureInvitationEmail } from "./signature-invitation-email";
 
 export class EnrollmentNotReadyError extends Error {
@@ -93,6 +95,7 @@ async function flagPacketError(
 
 export async function sendEnrollmentPacket(input: {
   revision?: { id: string; expectedTokenSha256: string; reason: string };
+  manualMonthlyAllInCents?: number;
   presentation: PresentationData;
   signer?: {
     name: string;
@@ -132,7 +135,7 @@ export async function sendEnrollmentPacket(input: {
     );
   }
 
-  const snapshot = buildEnrollmentDocumentSnapshot({
+  let snapshot = buildEnrollmentDocumentSnapshot({
     presentation: input.presentation,
     signer: input.signer,
     tier: input.tier,
@@ -143,6 +146,11 @@ export async function sendEnrollmentPacket(input: {
     homeSolicitationNoticeDays: input.homeSolicitationNoticeDays,
     paymentRail: input.paymentRail,
   });
+  if(input.manualMonthlyAllInCents!==undefined) {
+    if(input.actor!=="homeatlas_hq" || input.signatureProvider!=="homeatlas_native" || input.revision) throw new Error("Manual monthly enrollment requires its own new owner-approved native packet.");
+    await manualMonthlyProvider();
+    snapshot=freezeManualMonthlyCardSave(snapshot,input.manualMonthlyAllInCents);
+  }
   const email = normalizeEnrollmentEmail(
     snapshot.signer?.email ?? input.presentation.clientEmail,
   )!;
@@ -181,6 +189,9 @@ export async function sendEnrollmentPacket(input: {
     );
   }
 
+  if (packet && (input.manualMonthlyAllInCents!==undefined || packet.document_snapshot.payment?.fixedInstallments?.version==="manual-monthly-card-save-v1")) {
+    throw new Error("An existing monthly enrollment packet requires manual review before any replacement or resend.");
+  }
   if (packet?.native_signature_started_at && !packet.signed_agreement_id) {
     throw new Error("Signing has started. Review the recorded signature before any further action.");
   }
@@ -217,7 +228,7 @@ export async function sendEnrollmentPacket(input: {
     agreement_tier: input.tier,
     first_visit_price_cents: snapshot.plan.firstVisitPriceCents,
     recurring_visit_price_cents: snapshot.plan.recurringVisitPriceCents,
-    annualized_value_cents: snapshot.plan.annualizedValueCents,
+    annualized_value_cents: enrollmentPayableTotalCents(snapshot),
     sales_context: input.salesContext,
     home_solicitation_notice_days: input.homeSolicitationNoticeDays,
     payment_rail: input.paymentRail,

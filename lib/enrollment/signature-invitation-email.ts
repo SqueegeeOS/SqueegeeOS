@@ -28,10 +28,13 @@ export function buildSignatureInvitationEmail(input: {
   const firstName = (input.snapshot.signer?.name ?? input.snapshot.customer.name)
     .trim()
     .split(/\s+/)[0] || "there";
-  const annualTotal = money(input.snapshot.plan.annualizedValueCents);
+  const manual=input.snapshot.payment?.fixedInstallments?.version==="manual-monthly-card-save-v1"?input.snapshot.payment.fixedInstallments:null;
+  const annualTotal = manual ? new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(manual.payments.reduce((sum,p)=>sum+p.amountCents,0)/100) : money(input.snapshot.plan.annualizedValueCents);
+  const label=manual?"Annual plan price · 12 monthly installments":"Base annual plan";
+  const textPrice=manual?`an annual plan price of ${annualTotal}, paid monthly`:`a ${annualTotal} base annual plan`;
   const visitCount = input.snapshot.plan.visitsPerYear;
   const paymentLine =
-    input.snapshot.payment?.rail === "manual_cash_check"
+    manual ? input.snapshot.disclosures.billingSummary : input.snapshot.payment?.rail === "manual_cash_check"
       ? "Your cash/check arrangement is noted. No card setup or automatic card billing is part of this step."
       : "After signing, HomeAtlas will guide you through secure Stripe card setup. No payment is collected while you sign.";
   const safeFirstName = htmlEscape(firstName);
@@ -49,7 +52,7 @@ export function buildSignatureInvitationEmail(input: {
     subject: `${firstName}, your SqueegeeKing care agreement is ready`,
     text:
       `Hi ${firstName},\n\nYour ${input.snapshot.plan.tierLabel} agreement is ready to review and sign. ` +
-      `It covers ${visitCount} planned visits and a ${annualTotal} base annual plan.\n\n` +
+      `It covers ${visitCount} planned visits and ${textPrice}.\n\n` +
       `Review and sign securely: ${input.enrollmentUrl}\n\n${paymentLine}\n\n` +
       `${signingLine}\n\nThe private link also keeps your exact visit schedule, included services, optional choices, and payment arrangement available before you sign.`,
     html: `
@@ -60,7 +63,7 @@ export function buildSignatureInvitationEmail(input: {
           <p style="margin:0 0 22px;color:rgba(244,239,230,.68);font-size:15px;line-height:1.65">Your complete ${safePlanName} plan is waiting in one calm, private place. ${safeSigningLine}</p>
           <div style="margin:0 0 24px;border:1px solid rgba(244,239,230,.10);border-radius:18px;background:rgba(0,0,0,.16);padding:20px">
             <p style="margin:0 0 6px;color:#d9d0bf;font-family:Georgia,'Times New Roman',serif;font-size:28px">${annualTotal}</p>
-            <p style="margin:0 0 12px;color:rgba(255,255,255,.45);font-size:12px">Base annual plan · ${visitCount} planned visits</p>
+            <p style="margin:0 0 12px;color:rgba(255,255,255,.45);font-size:12px">${label} · ${visitCount} planned visits</p>
             <p style="margin:0;color:rgba(255,255,255,.62);font-size:13px;line-height:1.55">${safePlanSummary}</p>
           </div>
           <p style="margin:28px 0"><a href="${safeEnrollmentUrl}" style="display:inline-block;border-radius:999px;background:#f4efe6;color:#173f32;text-decoration:none;font-size:14px;font-weight:800;padding:15px 24px">Open my agreement</a></p>

@@ -33,6 +33,8 @@ const privateRouteHeaders = [
 
 const privateRoutePatterns = [
   "/payment/:path*",
+  "/enroll/:path*",
+  "/api/enrollment/:path*",
   "/hq/:path*",
   "/employee/:path*",
   "/tech/:path*",
