@@ -39,7 +39,7 @@ export function enrollmentAgreementPdfInput(
     memberName: snapshot.signer?.name ?? snapshot.customer.name,
     tier: planNameForAgreement(snapshot.plan.tier),
     agreementTier: snapshot.plan.tier,
-    propertyName: parseClientAddress(
+    propertyName: snapshot.payment?.fixedInstallments?.version==="manual-monthly-card-save-v1" ? snapshot.property.fullAddress : parseClientAddress(
       snapshot.property.fullAddress,
       snapshot.customer.name,
     ).propertyName,

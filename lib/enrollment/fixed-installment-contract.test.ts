@@ -88,6 +88,7 @@ it("makes the manual-only terms clear in the invitation, public summary, and PDF
   expect(view.paymentSummary).toMatch(/no payment or subscription created/i);
   expect(enrollmentAgreementPdfInput(manual).enrollmentDisclosures?.installmentSchedule).toBeUndefined();
   expect(enrollmentAgreementPdfInput(manual).annualPrice).toBe(2327.80);
+  expect(enrollmentAgreementPdfInput(manual).propertyName).toBe(manual.property.fullAddress);
   const email=buildSignatureInvitationEmail({snapshot:manual,enrollmentUrl:"https://www.squeegeeking.net/enroll/synthetic-fixture"});
   expect(email.text).toContain("$2,327.80");
   expect(email.text).toContain("$193.98");
