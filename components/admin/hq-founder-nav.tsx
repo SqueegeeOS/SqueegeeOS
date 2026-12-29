@@ -44,6 +44,7 @@ const MORE_NAV_GROUPS = [
   { label: "Business", links: [
     { label: "Pulse", href: ROUTES.hqActivation },
     { label: "Sales", href: ROUTES.hqSales },
+    { label: "Marketing Studio", href: "/hq/marketing" },
     { label: "Enroll", href: ROUTES.hqEnrollment },
     { label: "Billing", href: ROUTES.hqBilling },
   ] },
