@@ -131,6 +131,7 @@ export function WeeklyFieldBriefPage() {
           <button type="button" onClick={refresh} disabled={loading} className="min-h-11 rounded-full border border-emerald-200/35 px-4 text-xs font-semibold text-emerald-100 disabled:opacity-50">{loading?"Refreshing…":"Refresh brief"}</button>
         </div>
       </header>
+      <Link href="/hq/marketing" className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-emerald-400/20 bg-surface-elevated p-4 text-foreground"><span><strong className="block text-sm">Marketing Studio</strong><span className="text-xs text-muted">Real job media · private content drafts · owner review</span></span><span aria-hidden className="text-accent">→</span></Link>
       <SavedWeeklyBriefs revision={revision}/>
       <section aria-label="Report week" className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-foreground/10 bg-surface-elevated px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
